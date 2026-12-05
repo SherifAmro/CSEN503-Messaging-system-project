@@ -1,99 +1,123 @@
 /**
- * Decides where each incoming message goes.
+ * Decides where each message from a logged-in client goes.
+ * Message types and fields follow Person 2's spec (protocol/spec.js).
  *
- * Message shapes (draft, final version agreed with Person 2):
- *   { type: "chat", msgId, from, to, timestamp, body }   to = user or group
- *   { type: "group_create", groupId, members: [userId, ...] }
+ * Rule: the sender is ALWAYS socket.username (set at login), never a
+ * "from" field written by the client, so nobody can pretend to be someone else.
  */
 
-const WebSocket = require("ws");
 const clients = require("./clients");
 const groups = require("./groups");
+const { safeSend, sendError } = require("./send");
 
-function routeMessage(senderSocket, msg) {
-  if (msg.type === "chat") return routeChat(senderSocket, msg);
-  if (msg.type === "group_create") return createGroup(senderSocket, msg);
-  safeSend(senderSocket, { type: "error", reason: "unknown_type" });
+// Every chat/group message gets a server sequence number, so clients can
+// say "send me everything after seq N" when they reconnect.
+// TODO (Person 4): use the database row id instead, so seq survives restarts.
+let nextSeq = 1;
+
+function routeMessage(socket, msg) {
+  switch (msg.type) {
+    case "chat":         return routeChat(socket, msg);
+    case "group_msg":    return routeGroupMsg(socket, msg);
+    case "group_create": return createGroup(socket, msg);
+    case "receipt":      return routeReceipt(socket, msg);
+    case "ping":         return safeSend(socket, { type: "pong", t: msg.t });
+    case "sync":
+      // TODO (Person 4): send every stored message with seq > msg.lastSeq.
+      return safeSend(socket, { type: "sync_done", count: 0 });
+    default:
+      // e.g. a client sending a server-only type like "auth_ok".
+      return sendError(socket, "unexpected_type");
+  }
 }
 
-function routeChat(senderSocket, msg) {
-  // Who sent it comes from the socket (set at "hello"), not from msg.from,
-  // so a client can't pretend to be someone else.
-  const sender = senderSocket.userId;
-  msg.from = sender;
-  const isGroup = groups.isGroup(msg.to);
-
-  // Only members may post in a group. Check BEFORE the ack, so the sender
-  // never thinks a rejected message was delivered.
-  if (isGroup && !groups.isMember(msg.to, sender)) {
-    safeSend(senderSocket, { type: "error", reason: "not_in_group", msgId: msg.msgId });
-    return;
+// One-to-one message.
+function routeChat(socket, msg) {
+  if (!isText(msg.msgId) || !isText(msg.to) || typeof msg.text !== "string") {
+    return sendError(socket, "bad_message");
   }
 
-  // Stamp server receive time (used later for latency metrics).
-  msg.serverTs = Date.now();
+  // Build a fresh object with exactly the spec's fields, filled in by the server.
+  const out = {
+    type: "chat",
+    seq: nextSeq++,
+    msgId: msg.msgId,      // made by the client; never changed (no duplicates/loss)
+    from: socket.username,
+    to: msg.to,
+    text: msg.text,
+    sentAt: msg.sentAt,    // client's send time, used for latency metrics
+    synced: false,         // true only when Person 4 resends it after a reconnect
+  };
 
-  // TODO (Person 4): save msg to the database BEFORE acknowledging,
+  // TODO (Person 4): save `out` to the database BEFORE acknowledging,
   // and skip it if msgId was already stored (no duplicates).
 
-  // Acknowledge to the sender so it knows not to retry (no loss).
-  safeSend(senderSocket, { type: "ack", msgId: msg.msgId });
+  // Ack tells the sender "saved", so it stops retrying (no loss).
+  safeSend(socket, { type: "ack", msgId: out.msgId, seq: out.seq });
+  deliverTo(out.to, out);
+}
 
-  if (isGroup) {
-    // One copy to every member except the sender (they already have it).
-    // The message keeps to = groupId, so each phone shows it in the
-    // group's chat log, not in a one-to-one chat with the sender.
-    for (const member of groups.membersOf(msg.to)) {
-      if (member !== sender) deliverTo(member, msg);
-    }
-  } else {
-    deliverTo(msg.to, msg);
+// Message to a group: one copy to every member except the sender.
+function routeGroupMsg(socket, msg) {
+  if (!isText(msg.msgId) || typeof msg.text !== "string") {
+    return sendError(socket, "bad_message");
+  }
+  // Only members may post. Checked BEFORE the ack, so the sender never
+  // thinks a rejected message was delivered.
+  if (!groups.isMember(msg.groupId, socket.username)) {
+    return sendError(socket, "not_in_group");
+  }
+
+  const out = {
+    type: "group_msg",
+    seq: nextSeq++,
+    msgId: msg.msgId,
+    from: socket.username,
+    groupId: msg.groupId,
+    text: msg.text,
+    sentAt: msg.sentAt,
+    synced: false,
+  };
+
+  // TODO (Person 4): save `out` before acknowledging (same as routeChat).
+  safeSend(socket, { type: "ack", msgId: out.msgId, seq: out.seq });
+
+  for (const member of groups.membersOf(out.groupId)) {
+    if (member !== socket.username) deliverTo(member, out);
   }
 }
 
-function createGroup(senderSocket, msg) {
+function createGroup(socket, msg) {
+  if (!isText(msg.name)) return sendError(socket, "bad_group_name");
   // Keep only real names; ignore junk like "" or numbers from a bad client.
-  const members = Array.isArray(msg.members)
-    ? msg.members.filter((m) => typeof m === "string" && m !== "")
-    : [];
-  if (!msg.groupId || clients.isOnline(msg.groupId)) {
-    // A group can't share a name with a user, or "to" would be ambiguous.
-    safeSend(senderSocket, { type: "error", reason: "bad_group_id" });
-    return;
-  }
+  const members = Array.isArray(msg.members) ? msg.members.filter(isText) : [];
 
-  const error = groups.create(msg.groupId, senderSocket.userId, members);
-  if (error) {
-    safeSend(senderSocket, { type: "error", reason: error });
-    return;
-  }
+  const group = groups.create(msg.name, socket.username, members);
+  const memberList = [...group.members];
+  console.log(`[group] #${group.id} "${group.name}" by ${socket.username}: ${memberList.join(", ")}`);
 
-  const memberList = [...groups.membersOf(msg.groupId)];
-  console.log(`[group] ${msg.groupId} created by ${senderSocket.userId}: ${memberList.join(", ")}`);
-
-  // Tell every online member (creator included) so the group appears
-  // in their chat list right away.
-  const notice = { type: "group_created", groupId: msg.groupId, members: memberList };
+  // Tell every online member (creator included) so the group shows up
+  // in their chat list right away. Offline members get it at login (auth_ok).
+  const notice = { type: "group_created", groupId: group.id, name: group.name, members: memberList };
   for (const member of memberList) deliverTo(member, notice);
 }
 
-function deliverTo(userId, msg) {
-  for (const socket of clients.socketsOf(userId)) {
+// "I received msgId from <from>" -> tell <from> it was delivered (the second tick).
+function routeReceipt(socket, msg) {
+  if (!isText(msg.msgId) || !isText(msg.from)) return sendError(socket, "bad_message");
+  deliverTo(msg.from, { type: "delivered", msgId: msg.msgId, by: socket.username });
+}
+
+function deliverTo(username, msg) {
+  for (const socket of clients.socketsOf(username)) {
     safeSend(socket, msg);
   }
   // If the recipient is offline, nothing is sent now;
   // the stored message is delivered when they reconnect (Person 4).
 }
 
-// Send only to open sockets, and never let one bad socket throw.
-function safeSend(socket, obj) {
-  if (socket.readyState !== WebSocket.OPEN) return;
-  try {
-    // TODO (Person 2): replace with protocol.encode(obj, socket.protocolType)
-    socket.send(JSON.stringify(obj));
-  } catch (err) {
-    console.log(`[send-failed] ${socket.userId}: ${err.message}`);
-  }
+function isText(value) {
+  return typeof value === "string" && value !== "";
 }
 
-module.exports = { routeMessage, safeSend };
+module.exports = { routeMessage };
