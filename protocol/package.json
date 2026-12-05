@@ -1,0 +1,10 @@
+{
+  "name": "chat-protocol",
+  "private": true,
+  "type": "module",
+  "description": "Shared message spec + Protocol A (JSON) and Protocol B (binary). Used by BOTH server and client.",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/protocol.test.js"
+  }
+}
