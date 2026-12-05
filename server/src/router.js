@@ -9,6 +9,7 @@
 const clients = require("./clients");
 const groups = require("./groups");
 const { safeSend, sendError } = require("./send");
+const hooks = require("./hooks");
 
 // Every chat/group message gets a server sequence number, so clients can
 // say "send me everything after seq N" when they reconnect.
@@ -22,9 +23,7 @@ function routeMessage(socket, msg) {
     case "group_create": return createGroup(socket, msg);
     case "receipt":      return routeReceipt(socket, msg);
     case "ping":         return safeSend(socket, { type: "pong", t: msg.t });
-    case "sync":
-      // TODO (Person 4): send every stored message with seq > msg.lastSeq.
-      return safeSend(socket, { type: "sync_done", count: 0 });
+    case "sync":         return hooks.pushMissedMessages(socket, msg.lastSeq);
     default:
       // e.g. a client sending a server-only type like "auth_ok".
       return sendError(socket, "unexpected_type");

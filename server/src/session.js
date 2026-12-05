@@ -9,6 +9,7 @@
 const clients = require("./clients");
 const groups = require("./groups");
 const { safeSend } = require("./send");
+const hooks = require("./hooks");
 
 function handleLogin(socket, msg) {
   const username = typeof msg.username === "string" ? msg.username.trim() : "";
@@ -38,7 +39,8 @@ function handleLogin(socket, msg) {
   });
 
   // TODO (Person 3): groups.sendGroupsOnLogin(username, socket);
-  // TODO (Person 4): push messages newer than msg.lastSeq (missed while offline).
+  // Catch up on anything missed while offline (Person 4 plugs in via hooks.js).
+  hooks.pushMissedMessages(socket, msg.lastSeq);
 
   // The new user gets the full list of who is online...
   safeSend(socket, { type: "presence", users: onlineList() });
