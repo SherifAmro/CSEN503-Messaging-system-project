@@ -148,8 +148,13 @@ function fmt(ms) {
 }
 
 function csvCell(value) {
-  const s = String(value);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  let s = String(value);
+  // Group names, usernames and msgIds come from other users. A value like
+  // "=HYPERLINK(...)" would run as a formula when the CSV is opened in
+  // Excel/Sheets, so prefix risky first characters with ' to keep it text.
+  // (Our numbers never start with these characters, so they're unaffected.)
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 function sleep(ms) {
