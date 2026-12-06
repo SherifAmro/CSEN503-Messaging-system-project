@@ -18,6 +18,7 @@ Branch: `person3-client`. Up to date with `main` as of 2026-12-06 (merged, no co
 - Benchmark screen for my metric (chat list → "Benchmark"): N messages to a person and N to a group, alternating, one at a time; timed on the sender's clock until every recipient's `delivered` is back; avg / median / 95th pct / min / max / server-ack / lost; CSV download. Logic in `client/src/bench/runBenchmark.js`
 - Report section draft: `docs/report/group-chat.md` (feature done; metric method done; results to fill in)
 - **Checked against the real server on `main`** (3 browser tabs, 2 on Protocol A, 1 on B): presence, group create, group message across protocols incl. Arabic, `✓✓` after all receipts, group + members back after re-login, benchmark 20/20 delivered. No server or console errors.
+- **Checked on a real phone** (2026-12-06, phone over Wi-Fi at `http://<laptop-ip>:3000` + 2 laptop tabs, both protocols): layout with keyboard open, notch/home bar, tap sizes, no zoom on input, rotation; live 1-to-1 and group chat incl. emoji + Arabic, ✓ / ✓✓; auto-reconnect after lock and Wi-Fi off/on with other users unaffected; benchmark 10 messages, 0 lost. All passed. (Messages sent while offline don't come back yet: waiting on Person 4's sync.)
 - Removed my dev mock server: the real server now covers everything it did except offline sync
 
 ## In progress
