@@ -17,11 +17,14 @@ Branch: `main` (I work directly on `main`). Person 2's protocol branch (first 3 
 - `server/test-client.js`: terminal client, `node test-client.js alice binary`
 - **How I checked (2026-12-06):** scripted tests with 4 clients mixing JSON and binary: chat, groups, receipts, presence, bad frames, a dropped client. Save-once and offline sync were tested with my memory store **and** with Person 4's `store.js` (in-memory mode) from their branch: retries acked with the same seq and not delivered twice; an offline user got their messages on login; `lastSeq` null, 0 and N all work
 
+- Merged Person 3's branch into `main` (2026-12-06). One conflict in `session.js`, resolved so login sends `auth_ok` → groups (`sendGroupsOnLogin`) → missed messages → presence. Checked with Person 3's built client served at `/`
+- **Scalability metric:** `server/bench/scalability.js` runs 1, 2, 3, 4 clients sending at the same time (200 messages each, one every 10 ms, client i → client i+1) and records delivery latency on one clock. Results in `docs/measurements/scalability-json.md` and `scalability-binary.md` (+ `.csv`). On my laptop over localhost: average 0.3–0.4 ms for 1–4 clients in both protocols, 0 lost. Latency does not grow with the number of clients
+
 ## In progress
-- Getting Person 3's branch into `main`. Expect one small conflict in `server/src/session.js`: their `sendGroupsOnLogin` line sits right next to my `pushMissedMessages` line. Keep both, in this order: `sendGroupsOnLogin`, then `pushMissedMessages`
+- Nothing right now
 
 ## Not started
-- Scalability measurement script: 1–4 simultaneous clients, average latency, results in `docs/measurements/`
+- Optional: run the scalability script from a second laptop over Wi-Fi (`node bench/scalability.js ws://<server-ip>:3000`) to include real network delay
 - My README/report section: why WebSocket over TCP, `0.0.0.0` + LAN IP, disconnect detection, online-user tracking
 
 ## Needs from others
@@ -45,6 +48,8 @@ node test-client.js alice                  # second terminal (JSON)
 node test-client.js bob binary             # third terminal (Protocol B)
 # in alice: "bob hi", "/group team bob", "#1 hello team"
 # stats: open http://localhost:3000/stats
+node bench/scalability.js ws://localhost:3000 200 json     # my metric (server must be running)
+node bench/scalability.js ws://localhost:3000 200 binary
 ```
 Needs Node 22.13+ (Person 4's `node:sqlite`).
 
