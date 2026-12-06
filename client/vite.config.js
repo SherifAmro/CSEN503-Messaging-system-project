@@ -1,8 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Where the chat server runs while developing. The real server (Person 1)
-// and the mock server (dev/mock-server.js) both use port 3000.
+// Where the chat server (/server) runs while developing: port 3000.
 const CHAT_SERVER = process.env.CHAT_SERVER || 'http://localhost:3000';
 
 export default defineConfig({
