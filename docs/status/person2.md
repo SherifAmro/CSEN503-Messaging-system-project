@@ -37,6 +37,11 @@ Branch: `person2-protocols`. Everything listed under Done is in `main` (PR #2 me
     - all 11 messages show "delivered"
     - protocol switch keeps working
     - no console errors
+  - **Person 3's React app with my retry, on `main` after PR #2** (built with esbuild in a scratch copy, real server, phone-sized headless Chromium), alice on Protocol A + bob on B:
+    - chat both ways, text unchanged, ✓✓ delivered
+    - burst of 5 shown once each
+    - message typed while the server was down showed ○, then was resent after the app reconnected, shown once, ✓✓
+    - no app errors in the console
 
 ## In progress
 - Next: `server/test/person2.test.mjs` (integration tests)
@@ -53,9 +58,9 @@ Branch: `person2-protocols`. Everything listed under Done is in `main` (PR #2 me
   - the guide's Vite advice must keep Person 3's `fs.allow: ['.', '../protocol']`, not `'..'`
 
 ## Needs from others
-- **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed and now in `main`. Please check the `App.jsx` change (2 lines) in the React app
+- **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed and now in `main`, and tested in your React app. Have a look at the 2-line `App.jsx` change if you like
 - **Person 1 (Sherif):**
-  - Please build the React app from `main` and send a few messages between two tabs (one per protocol). The client retry is in `main` but was only tested in Node and my test page, not in the React app
+  - Nothing to test for me: I tested the React app with my retry on `main` (see Done). A try on real phones is still welcome
   - Decide: keep your `server/src/send.js`, so the `PROTOCOL=json|binary` switch exists only in my test server, or call `wire.receive(ws, data, isBinary)` / `wire.send(ws, msg)` from `index.js` and `send.js`
 - **Person 4 (mhany17):** you also edit `server/package.json`. I'll add only my `p2*` scripts after yours are merged
 
