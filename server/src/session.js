@@ -37,7 +37,8 @@ function handleLogin(socket, msg) {
     groups: groups.groupsOf(username).map((g) => ({ id: g.id, name: g.name })),
   });
 
-  // TODO (Person 3): groups.sendGroupsOnLogin(username, socket);
+  // Person 3: also send each group's members (auth_ok only has names).
+  groups.sendGroupsOnLogin(username, socket);
   // TODO (Person 4): push messages newer than msg.lastSeq (missed while offline).
 
   // The new user gets the full list of who is online...
