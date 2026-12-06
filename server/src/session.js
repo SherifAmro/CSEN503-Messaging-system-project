@@ -38,7 +38,9 @@ function handleLogin(socket, msg) {
     groups: groups.groupsOf(username).map((g) => ({ id: g.id, name: g.name })),
   });
 
-  // TODO (Person 3): groups.sendGroupsOnLogin(username, socket);
+  // Person 3: also send each group's members (auth_ok only has names).
+  // Groups go first, so the client knows them before any missed group_msg.
+  groups.sendGroupsOnLogin(username, socket);
   // Catch up on anything missed while offline (Person 4 plugs in via hooks.js).
   hooks.pushMissedMessages(socket, msg.lastSeq);
 
