@@ -30,7 +30,7 @@ Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no
       - pongs stopped → reconnected after 13 s, and only one ping timer afterwards
 
 ## In progress
-- Opening a PR into `main` for my commits not yet in `main` (unit tests, `wire.js`, client retry + heartbeat, this file)
+- PR #2 into `main` is open (unit tests, `wire.js`, client retry + heartbeat, this file). Waiting for Sherif to build the React app, test two tabs and merge, and for Marwan to check the `App.jsx` change
 
 ## Not started
 - Turn my 16 client checks into `server/test/person2.test.mjs`, so anyone can run them. My old integration tests used my dropped `connection.js`, so they need rewriting for Person 3's
