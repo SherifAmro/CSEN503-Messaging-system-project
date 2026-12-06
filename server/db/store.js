@@ -136,9 +136,13 @@ function createStore(options = {}) {
       return { message: rowToMessage(q.getByMsgId.get(msgId)), duplicate };
     },
 
-    /** All messages for `username` with seq > lastSeq, oldest first. */
-    getMessagesSince(username, lastSeq = 0, limit = 1000) {
-      return q.since.all(lastSeq, username, username, username, limit).map(rowToMessage);
+    /**
+     * All messages for `username` with seq > lastSeq, oldest first.
+     * Person 1's hooks.js calls this after login and on `sync`, without a
+     * limit, so by default it returns EVERYTHING (-1 = no limit in SQLite).
+     */
+    getMessagesSince(username, lastSeq = 0, limit = -1) {
+      return q.since.all(Number(lastSeq) || 0, username, username, username, limit).map(rowToMessage);
     },
 
     close() {
