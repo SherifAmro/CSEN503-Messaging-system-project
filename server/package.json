@@ -3,9 +3,15 @@
   "version": "0.1.0",
   "description": "Real-time messaging server (CSEN 503)",
   "main": "src/index.js",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node src/index.js",
-    "test-client": "node test-client.js"
+    "test-client": "node test-client.js",
+    "p4": "node p4-test-server.js",
+    "p4:memory": "node -e \"process.env.PERSIST='off'; require('./p4-test-server.js')\"",
+    "test:p4": "node --test test/person4.test.js"
   },
   "dependencies": {
     "ws": "^8.18.0"
