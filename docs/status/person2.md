@@ -15,6 +15,9 @@ Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no
   - `App.jsx`: `sendMessage()` uses `sendReliable`, and `auth_ok` calls `resendPending()`. That replaces my `TODO (Person 2)`
 - **Client heartbeat:** after login, `ping` every 5 s. No `pong` for 10 s → drop the socket and reconnect. The timer stops on close, so there are never two after a reconnect
 - My own planned `connection.js` is dropped. Person 3's file is the only client connection
+- `server/p2-test-server.js` + `server/p2-test-page.html`: a small in-memory server to demo my part on its own.
+  - Env: `PROTOCOL=auto|json|binary`, and `DROP_RATE=0.3` to "lose" 30% of messages and some acks
+  - The page uses Person 3's real `connection.js`: register / log in, pick Protocol A or B, send, "Send 1…10", sent / delivered status, the message's size in both protocols, protocol switch (reconnects with the token)
 - **How I checked (2026-12-06):**
   - Unit tests: 10/10 pass
   - `wire.js`: received a `ping` in each protocol and replied in the same protocol
@@ -28,13 +31,19 @@ Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no
     - **Against a fake server:**
       - first `ack` dropped → resent after 3.0 s with the same `msgId`
       - pongs stopped → reconnected after 13 s, and only one ping timer afterwards
+  - Test page in a real headless browser (Chromium), alice on JSON + bob on binary, with no loss and with `DROP_RATE=0.3`:
+    - special text unchanged (Arabic, quotes, braces, `|`, `\`, tab, newline, emoji)
+    - "Send 1…10" arrived exactly once each, even with 12 simulated losses
+    - all 11 messages show "delivered"
+    - protocol switch keeps working
+    - no console errors
 
 ## In progress
-- PR #2 into `main` is open (unit tests, `wire.js`, client retry + heartbeat, this file). Waiting for Sherif to build the React app, test two tabs and merge, and for Marwan to check the `App.jsx` change
+- PR #2 into `main` is open (unit tests, `wire.js`, client retry + heartbeat, test server + page, this file). Waiting for Sherif to build the React app, test two tabs and merge, and for Marwan to check the `App.jsx` change
 
 ## Not started
 - Turn my 16 client checks into `server/test/person2.test.mjs`, so anyone can run them. My old integration tests used my dropped `connection.js`, so they need rewriting for Person 3's
-- `server/p2-test-server.js` + `server/p2-test-page.html` + `p2` scripts in `server/package.json` (standalone demo: `p2:json`, `p2:binary`, `p2:lossy`). The page needs adapting to Person 3's `connection.js`
+- `p2` scripts in `server/package.json` (`p2`, `p2:json`, `p2:binary`, `p2:lossy`, `test:p2`), after Person 4's `package.json` change is merged. Until then, use the commands in "How to run/test"
 - `bench/protocol-bench.mjs`: my metric, Protocol A vs B (size, latency, CPU), run on my laptop
 - `docs/protocol-spec.md` + `docs/person2-guide.md`: report section. To fix before committing:
   - binary example is **32 bytes**
@@ -79,6 +88,12 @@ Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no
 ```bash
 cd protocol && npm test          # 10 unit tests (Node 22.13+ for the whole project)
 cd server && npm install && npm start      # real server; then the client as in Person 3's status
+
+# my demo server (stop the real server first: both use port 3000). Open http://localhost:3000 or http://<laptop-ip>:3000
+cd server && node p2-test-server.js                                                  # both protocols
+cd server && node -e "process.env.PROTOCOL='json'; require('./p2-test-server.js')"    # Protocol A only
+cd server && node -e "process.env.PROTOCOL='binary'; require('./p2-test-server.js')"  # Protocol B only
+cd server && node -e "process.env.DROP_RATE='0.3'; require('./p2-test-server.js')"    # loses 30%: retry still delivers all
 ```
 (The client retry checks become `npm run test:p2` with the integration-test commit.)
 
