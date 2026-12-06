@@ -15,7 +15,7 @@
 
 export const initialState = {
   me: null,       // our username, set when the server says auth_ok
-  users: [],      // [{ username, online }] from 'presence'
+  users: [],      // [{ username, online }], everyone seen this session (from 'presence')
   groups: {},     // groupId -> { id, name, members: [usernames] }
   chats: {},      // conversation key -> [message, ...] in arrival order
   msgIndex: {},   // msgId -> conversation key (find a message fast, spot duplicates)
@@ -46,7 +46,10 @@ export function chatReducer(state, action) {
       for (const g of msg.groups || []) {
         groups[g.id] = { id: g.id, name: g.name, members: groups[g.id]?.members || [] };
       }
-      return { ...state, me: msg.username, groups };
+      // Mark everyone offline; the fresh online list arrives right after.
+      // (Someone may have left while we were disconnected.)
+      const users = state.users.map((u) => ({ ...u, online: false }));
+      return { ...state, me: msg.username, groups, users };
     }
 
     case 'group_created':
@@ -58,8 +61,15 @@ export function chatReducer(state, action) {
         },
       };
 
-    case 'presence':
-      return { ...state, users: msg.users || [] };
+    // The server sends the full online list once after login, then one
+    // update per user who comes online or goes offline. So MERGE each
+    // update into what we have: someone who goes offline stays in the
+    // list (marked offline) so you can still message them.
+    case 'presence': {
+      const byName = new Map(state.users.map((u) => [u.username, u]));
+      for (const u of msg.users || []) byName.set(u.username, { username: u.username, online: u.online });
+      return { ...state, users: [...byName.values()] };
+    }
 
     // We just sent something: show it straight away as 'pending'.
     case 'outgoing':
