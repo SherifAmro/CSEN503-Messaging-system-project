@@ -82,6 +82,8 @@ export default function App() {
         credsRef.current = { ...credsRef.current, mode: 'login', username: msg.username, token: msg.token };
         setLoggingIn(false);
         dispatch({ type: 'auth_ok', msg });
+        // Logged in: resend anything not yet ACKed, and start the heartbeat.
+        connRef.current?.resendPending();
         break;
 
       case 'auth_error':
@@ -138,10 +140,9 @@ export default function App() {
     const wire = isGroup
       ? { type: 'group_msg', seq: null, msgId, from: null, groupId: Number(target), text, sentAt, synced: false }
       : { type: 'chat', seq: null, msgId, from: null, to: target, text, sentAt, synced: false };
-    const sent = Boolean(connRef.current?.send(wire));
-    // TODO (Person 2): retry. If no 'ack' for this msgId arrives within a
-    // few seconds, send the same `wire` object again (same msgId, so the
-    // server and receivers drop the duplicate). That gives "no message loss".
+    // Kept and resent every 3 s with the same msgId until the server's 'ack'
+    // (Person 2's retry), so a lost message or a lost ack is never a lost message.
+    const sent = Boolean(connRef.current?.sendReliable(wire));
     return { msgId, sent };
   }
 

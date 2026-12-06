@@ -1,6 +1,6 @@
 # Person 2 status: application-layer protocols
 
-Branch: `person2-protocols`. The first 3 commits (spec, Protocol A, Protocol B) are already in `main`. The unit tests and `wire.js` are on my branch only, waiting for a PR.
+Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no conflicts). The first 3 commits (spec, Protocol A, Protocol B) are in `main`. The unit tests, `wire.js`, and the client retry + heartbeat are on my branch only, waiting for a PR.
 
 ## Done
 - `protocol/spec.js`: the shared message spec. 17 types, each with a 1-byte code and its fields in a fixed order. `VERSION = 1`
@@ -9,35 +9,46 @@ Branch: `person2-protocols`. The first 3 commits (spec, Protocol A, Protocol B) 
 - `protocol/index.js`: `getCodec('json' | 'binary')` and `detectProtocol(isBinaryFrame)`
 - `protocol/test/protocol.test.js`: 10 unit tests (every type, special characters, Arabic/emoji, glued and cut frames, binary smaller than JSON)
 - `server/protocol/wire.js`: server encode/decode layer with a `PROTOCOL=auto|json|binary` switch
-- **How I checked:**
-  - Unit tests: 10/10 pass on this branch (2026-12-06)
+- **Client "no message loss"** (agreed with Person 3), added to Person 3's `client/src/net/connection.js`:
+  - `sendReliable(msg)` keeps each chat / group_msg until its `ack`, and resends it every 3 s with the same `msgId`. It returns whether the message went out right now (the Benchmark counts `false` as lost)
+  - Nothing is resent before login (the server answers `login_first`). `resendPending()` resends everything un-ACKed, in order, after each `auth_ok`
+  - `App.jsx`: `sendMessage()` uses `sendReliable`, and `auth_ok` calls `resendPending()`. That replaces my `TODO (Person 2)`
+- **Client heartbeat:** after login, `ping` every 5 s. No `pong` for 10 s → drop the socket and reconnect. The timer stops on close, so there are never two after a reconnect
+- My own planned `connection.js` is dropped. Person 3's file is the only client connection
+- **How I checked (2026-12-06):**
+  - Unit tests: 10/10 pass
   - `wire.js`: received a `ping` in each protocol and replied in the same protocol
   - The example chat message round-trips exactly: 121 B in JSON, 32 B in binary
-  - Sherif's server on `main` (`send.js`, `index.js`) loads `protocol/` with `require` on Node 22.12+
-  - Person 3 tested the real server with both protocols, including Arabic and cross-protocol group chat
+  - 16 scripted checks of the client connection (Node, real WebSockets):
+    - **Against Sherif's real server on `main`**, one phone on Protocol B and one on Protocol A:
+      - delivered once, text unchanged (quotes, Arabic, emoji)
+      - a resent `msgId` is ACKed with the same `seq` and not delivered twice
+      - pings answered with `pong`
+      - server killed and restarted: 2 messages typed while it was down were sent after re-login, arrived once, in order
+    - **Against a fake server:**
+      - first `ack` dropped → resent after 3.0 s with the same `msgId`
+      - pongs stopped → reconnected after 13 s, and only one ping timer afterwards
 
 ## In progress
-- Agreeing with Person 3 who adds client ACK + retry (see "Needs from others"), then doing it
-- Opening a PR for the 2 commits not yet in `main` (unit tests, `wire.js`)
+- Opening a PR into `main` for my commits not yet in `main` (unit tests, `wire.js`, client retry + heartbeat, this file)
 
 ## Not started
-- Client "no loss": resend the same `msgId` when no `ack` arrives within 3 s. My planned `client/src/net/connection.js` (outbox, retry, heartbeat) is **not** committed because Person 3 already has a different file at the same path
-- `server/p2-test-server.js` + `server/p2-test-page.html` + `p2` scripts in `server/package.json` (standalone demo: `p2:json`, `p2:binary`, `p2:lossy`)
-- `server/test/person2.test.mjs`: 8 integration tests (lossy network + retry, cross-protocol chat, reconnect)
+- Turn my 16 client checks into `server/test/person2.test.mjs`, so anyone can run them. My old integration tests used my dropped `connection.js`, so they need rewriting for Person 3's
+- `server/p2-test-server.js` + `server/p2-test-page.html` + `p2` scripts in `server/package.json` (standalone demo: `p2:json`, `p2:binary`, `p2:lossy`). The page needs adapting to Person 3's `connection.js`
 - `bench/protocol-bench.mjs`: my metric, Protocol A vs B (size, latency, CPU), run on my laptop
-- `docs/protocol-spec.md`: report section. Fix the binary example to **32 bytes**, use my own benchmark numbers, and say `msgId` is any unique string (Person 3's client uses `<username>-<ms>-<counter>-<random>`, not 32 hex)
+- `docs/protocol-spec.md` + `docs/person2-guide.md`: report section. To fix before committing:
+  - binary example is **32 bytes**
+  - use my own benchmark numbers
+  - `msgId` is any unique string (Person 3 uses `<username>-<ms>-<counter>-<random>`)
+  - Node **22.13+**
+  - the guide's Vite advice must keep Person 3's `fs.allow: ['.', '../protocol']`, not `'..'`
 
 ## Needs from others
-- **Person 3 (Marwan):** choose one for your `TODO (Person 2)` in `client/src/App.jsx` → `sendMessage()`:
-  1. I fill that TODO: keep each un-ACKed `wire` object, resend it after 3 s with the same `msgId`, and resend all of them after every reconnect + login. Your `connection.js` stays.
-  2. I add the retry outbox inside your `client/src/net/connection.js` (new `sendReliable(msg)`), and you call it from `sendMessage()`.
-  - Either way, I won't replace your `connection.js` with mine.
+- **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed. Please check the `App.jsx` change (2 lines) when the PR is open
 - **Person 1 (Sherif):**
-  - Please merge my branch through my PR on GitHub, not by merging it directly.
-  - Decide: keep your `server/src/send.js`, so the `PROTOCOL=json|binary` switch exists only in my test server, or call `wire.receive(ws, data, isBinary)` / `wire.send(ws, msg)` from `index.js` and `send.js`.
-- **Person 4 (mhany17):**
-  - The server needs a duplicate check: a repeated `msgId` must be ACKed again but not stored or forwarded again. Without it, my client retry would show duplicates.
-  - You also edit `server/package.json`. I'll add only my `p2*` scripts after yours are merged.
+  - Please merge my branch through my PR on GitHub, not by merging it directly
+  - Decide: keep your `server/src/send.js`, so the `PROTOCOL=json|binary` switch exists only in my test server, or call `wire.receive(ws, data, isBinary)` / `wire.send(ws, msg)` from `index.js` and `send.js`
+- **Person 4 (mhany17):** you also edit `server/package.json`. I'll add only my `p2*` scripts after yours are merged
 
 ## Others can use
 - `import { getCodec, detectProtocol, MESSAGE_TYPES, VERSION, PROTOCOLS } from 'protocol/index.js'`
@@ -52,19 +63,24 @@ Branch: `person2-protocols`. The first 3 commits (spec, Protocol A, Protocol B) 
   - `wire.receive(ws, data, isBinary)` → `{ msg, bytes, protocol }`. Throws on a bad frame: reply with `error` and keep the socket open
   - `wire.send(ws, obj)` → number of bytes sent, encoded in that socket's protocol
   - `wire.MODE` → `'auto' | 'json' | 'binary'`
+- Client (`createConnection(...)` in `client/src/net/connection.js`):
+  - `conn.sendReliable(msg)` → `true` if it went out now. `msg.msgId` is required. It is kept and resent every 3 s until its `ack`
+  - `conn.resendPending()` → number resent. Call once after every `auth_ok` (it also starts the heartbeat)
+  - `conn.pendingCount()` → messages still waiting for an `ack`
+  - `conn.send(msg)` → `true` if it went out now, no retry (login, receipts, group_create)
 - Message rules (from `spec.js`):
   - Client sends `chat` / `group_msg` with `seq: null, from: null, synced: false`
   - Server replies `ack { msgId, seq }` after saving
   - Receiver sends `receipt { msgId, from }`, and the server tells the sender `delivered { msgId, by }`
-  - Offline sync: the spec's main way is `login { ..., lastSeq }` on every login (`0` = send everything). `sync { lastSeq }` is optional, for asking again later. Server replies with `chat` / `group_msg` with `synced: true`, oldest first, then `sync_done { count }`. All of these round-trip in both protocols, so no spec change is needed
+  - Offline sync: the spec's main way is `login { ..., lastSeq }` on every login (`0` = send everything). `sync { lastSeq }` is optional, for asking again later. Server replies with `chat` / `group_msg` with `synced: true`, oldest first, then `sync_done { count }`
   - Adding a field: append it at the end of its list in `spec.js` and bump `VERSION`
 
 ## How to run/test
 ```bash
-cd protocol && npm test          # 10 unit tests (needs Node 22.12+)
-cd server && node -e "require('./protocol/wire.js')"   # checks the server can load the ES-module protocol package
+cd protocol && npm test          # 10 unit tests (Node 22.13+ for the whole project)
+cd server && npm install && npm start      # real server; then the client as in Person 3's status
 ```
-(The demo server, integration tests and benchmark commands are added with those commits.)
+(The client retry checks become `npm run test:p2` with the integration-test commit.)
 
 ## Last updated
 2026-12-06
