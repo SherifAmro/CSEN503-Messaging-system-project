@@ -16,6 +16,7 @@ Branch: `person3-client` (built on `person2-protocols`; merge Person 2's branch 
 - `server/src/groups.js`: group storage (in memory) + routing
 - `client/dev/mock-server.js`: dev-only stand-in server that follows `protocol/spec.js` and uses the real `groups.js`
 - Benchmark screen for my metric (chat list → "Benchmark"): sends N messages to a person and N to a group, alternating, one at a time; times each on the sender's clock from send until every recipient's `delivered` is back; shows avg / median / 95th pct / min / max / server-ack time / lost, and downloads a CSV. Logic in `client/src/bench/runBenchmark.js`. **Checked** with 3 users on the mock server: 40/40 delivered, 0 lost.
+- Report section draft: `docs/report/group-chat.md` (group chat feature, done; metric method, done; results to fill in after measuring)
 - **Checked** in the browser with 3 users (2 on Protocol A, 1 on B): cross-protocol DMs incl. Arabic + emoji, group create/send, `✓✓` after all group receipts, history + groups back after page reload, phone-size layout, no console errors. `npm run build` passes.
 
 ## In progress
@@ -23,7 +24,7 @@ Branch: `person3-client` (built on `person2-protocols`; merge Person 2's branch 
 
 ## Not started
 - Real latency measurements on real phones with the Benchmark screen (needs the real server working, see below)
-- Report section: group chat feature + metric results (~1/3 page, bullets)
+- Metric results in the report (table + conclusion in `docs/report/group-chat.md`)
 - Testing against Person 1's real server (so far only against the mock server)
 
 ## Needs from others
@@ -36,6 +37,7 @@ Branch: `person3-client` (built on `person2-protocols`; merge Person 2's branch 
 - **Person 2:** client retry. `TODO (Person 2)` in `client/src/App.jsx` → `sendText()`: if no `ack` within a few seconds, resend the same object (same `msgId`)
 - **Person 4:** keep groups in SQLite (`groups` + `group_members`); TODO marked at the top of `server/src/groups.js`
 - **Everyone:** a date when the full system runs on our phones, so I can take the latency measurements
+- **Everyone:** decide where each person's report section goes in the final README/PDF (mine is in `docs/report/group-chat.md`, ~2/3 page incl. the metric table)
 
 ## Others can use
 - `server/src/groups.js` (CommonJS):
@@ -59,4 +61,4 @@ npm run build     # makes client/dist, which Person 1's server serves at http://
 - Against the real server: stop the mock and start `/server` on port 3000 instead. Vite forwards `/ws` to it.
 
 ## Last updated
-2026-12-06 (benchmark added)
+2026-12-06 (benchmark + report draft added)
