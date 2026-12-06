@@ -11,7 +11,7 @@ Branch: `person3-client`. Up to date with `main` as of 2026-12-06 (merged, no co
 - Message status: `○` pending → `✓` sent (server `ack`) → `✓✓` delivered (`delivered` from every recipient; groups show `✓ 1/2` while waiting)
 - Client sends `receipt { msgId, from }` for every chat/group_msg it receives
 - Duplicates ignored by `msgId`; `lastSeq` tracked and sent in every (re)login
-- Auto-reconnect (1s, 2s, 4s … max 10s), logs in again on reconnect
+- Auto-reconnect (1s, 2s, 4s, then every 5s), logs in again on reconnect
 - Presence: merges the server's one-user-at-a-time updates; offline users stay listed (marked offline)
 - Group chat UI: create a group with a name + members, send to the group, sender names on bubbles
 - `server/src/groups.js`: added `sendGroupsOnLogin(username, socket)` (Person 1's TODO) and the call in `session.js` after `auth_ok`
@@ -32,7 +32,7 @@ Branch: `person3-client`. Up to date with `main` as of 2026-12-06 (merged, no co
 - **Person 1:** nothing to do. FYI I filled your `TODO (Person 3)` in `groups.js` and turned on the call in `session.js` (one line).
 - **Person 4, one question:** for offline sync, will you read `lastSeq` from the `login` message, or do you want the client to send a separate `sync { lastSeq }` after `auth_ok`? The client currently sends it in `login` only. History after a reload won't come back until this is wired.
 - **Person 4:** keep groups in SQLite (TODO at the top of `server/src/groups.js`)
-- **Person 2:** client retry. `TODO (Person 2)` in `client/src/App.jsx` → `sendMessage()`: if no `ack` within a few seconds, resend the same object (same `msgId`)
+- **Person 2:** client retry + client heartbeat, agreed 2026-12-06: `sendReliable(msg)` in `client/src/net/connection.js` (returns whether it went out right now), resend unacked messages only after `auth_ok` (e.g. `resendPending()` called from `App.jsx`), ping every 5 s and reconnect if no pong for 10 s. Person 2 builds this on a branch from `person3-client`.
 - **Everyone:** a date when the full system runs on our phones, so I can take the latency measurements
 - **Everyone:** decide where each person's report section goes in the final README/PDF (mine is ~2/3 page incl. the metric table)
 
