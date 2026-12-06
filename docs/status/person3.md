@@ -15,14 +15,14 @@ Branch: `person3-client` (built on `person2-protocols`; merge Person 2's branch 
 - Group chat: create a group with a name + members, send to the group, sender name shown on bubbles
 - `server/src/groups.js`: group storage (in memory) + routing
 - `client/dev/mock-server.js`: dev-only stand-in server that follows `protocol/spec.js` and uses the real `groups.js`
+- Benchmark screen for my metric (chat list → "Benchmark"): sends N messages to a person and N to a group, alternating, one at a time; times each on the sender's clock from send until every recipient's `delivered` is back; shows avg / median / 95th pct / min / max / server-ack time / lost, and downloads a CSV. Logic in `client/src/bench/runBenchmark.js`. **Checked** with 3 users on the mock server: 40/40 delivered, 0 lost.
 - **Checked** in the browser with 3 users (2 on Protocol A, 1 on B): cross-protocol DMs incl. Arabic + emoji, group create/send, `✓✓` after all group receipts, history + groups back after page reload, phone-size layout, no console errors. `npm run build` passes.
 
 ## In progress
 - Nothing right now
 
 ## Not started
-- Benchmark button for my metric (group vs one-to-one latency); can be built and tested with the mock server
-- Real latency measurements on real phones (needs the real server working, see below)
+- Real latency measurements on real phones with the Benchmark screen (needs the real server working, see below)
 - Report section: group chat feature + metric results (~1/3 page, bullets)
 - Testing against Person 1's real server (so far only against the mock server)
 
@@ -59,4 +59,4 @@ npm run build     # makes client/dist, which Person 1's server serves at http://
 - Against the real server: stop the mock and start `/server` on port 3000 instead. Vite forwards `/ws` to it.
 
 ## Last updated
-2026-12-06
+2026-12-06 (benchmark added)
