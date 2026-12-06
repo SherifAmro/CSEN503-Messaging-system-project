@@ -120,6 +120,9 @@ export function chatReducer(state, action) {
     case 'delivered':
       return updateMessage(state, msg.msgId, (m, convKey) => {
         if (m.deliveredTo.includes(msg.by)) return m; // duplicate receipt
+        // Only count receipts from people the message was actually sent to,
+        // so another user can't fake a ✓✓ by sending a made-up receipt.
+        if (!expectedRecipients(state, convKey).includes(msg.by)) return m;
         const deliveredTo = [...m.deliveredTo, msg.by];
         const done = deliveredTo.length >= receiptsNeeded(state, convKey);
         return { ...m, deliveredTo, status: done ? 'delivered' : 'sent' };
@@ -134,6 +137,13 @@ export function chatReducer(state, action) {
 }
 
 // ---- helpers (state is never changed in place; React needs new objects) ----
+
+/** Who our message in this conversation went to (everyone except us). */
+function expectedRecipients(state, convKey) {
+  const id = convKey.slice(2);
+  if (convKey.startsWith('u:')) return [id];
+  return (state.groups[id]?.members || []).filter((u) => u !== state.me);
+}
 
 function addMessage(state, convKey, message) {
   return {
