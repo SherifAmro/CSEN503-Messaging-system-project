@@ -1,6 +1,6 @@
 # Person 2 status: application-layer protocols
 
-Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no conflicts). The first 3 commits (spec, Protocol A, Protocol B) are in `main`. The unit tests, `wire.js`, and the client retry + heartbeat are on my branch only, waiting for a PR.
+Branch: `person2-protocols`. Everything listed under Done is in `main` (PR #2 merged on 2026-12-06, no conflicts). New work continues on this branch.
 
 ## Done
 - `protocol/spec.js`: the shared message spec. 17 types, each with a 1-byte code and its fields in a fixed order. `VERSION = 1`
@@ -39,7 +39,7 @@ Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no
     - no console errors
 
 ## In progress
-- PR #2 into `main` is open (unit tests, `wire.js`, client retry + heartbeat, test server + page, this file). Waiting for Sherif to build the React app, test two tabs and merge, and for Marwan to check the `App.jsx` change
+- Next: `server/test/person2.test.mjs` (integration tests)
 
 ## Not started
 - Turn my 16 client checks into `server/test/person2.test.mjs`, so anyone can run them. My old integration tests used my dropped `connection.js`, so they need rewriting for Person 3's
@@ -53,9 +53,9 @@ Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no
   - the guide's Vite advice must keep Person 3's `fs.allow: ['.', '../protocol']`, not `'..'`
 
 ## Needs from others
-- **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed. Please check the `App.jsx` change (2 lines) when the PR is open
+- **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed and now in `main`. Please check the `App.jsx` change (2 lines) in the React app
 - **Person 1 (Sherif):**
-  - Please merge my branch through my PR on GitHub, not by merging it directly
+  - Please build the React app from `main` and send a few messages between two tabs (one per protocol). The client retry is in `main` but was only tested in Node and my test page, not in the React app
   - Decide: keep your `server/src/send.js`, so the `PROTOCOL=json|binary` switch exists only in my test server, or call `wire.receive(ws, data, isBinary)` / `wire.send(ws, msg)` from `index.js` and `send.js`
 - **Person 4 (mhany17):** you also edit `server/package.json`. I'll add only my `p2*` scripts after yours are merged
 
