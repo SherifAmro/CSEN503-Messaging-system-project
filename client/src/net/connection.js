@@ -14,7 +14,7 @@
 import { getCodec } from '../../../protocol/index.js';
 
 const FIRST_RETRY_MS = 1000;
-const MAX_RETRY_MS = 10000;
+const MAX_RETRY_MS = 5000;
 
 /**
  * @param {object} opts
@@ -56,7 +56,7 @@ export function createConnection({ protocol, onMessage, onStatus }) {
     socket.onclose = () => {
       onStatus('closed');
       if (closedOnPurpose) return;
-      // Try again, waiting longer each time: 1s, 2s, 4s ... up to 10s.
+      // Try again, waiting longer each time: 1s, 2s, 4s, then every 5s.
       retryTimer = setTimeout(open, retryDelay);
       retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
     };
