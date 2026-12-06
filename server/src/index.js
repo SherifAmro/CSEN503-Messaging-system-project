@@ -8,16 +8,21 @@
  *  - Route each incoming message to its recipient(s).
  *  - Survive any one client disconnecting without affecting the others.
  *
- * Protocol encode/decode (Person 2), the database/sync (Person 4) and
- * group logic (Person 3) plug in through the small hooks marked below.
+ * Decoding uses Person 2's /protocol package (JSON or binary, per frame).
+ * Login/presence live in session.js, routing in router.js. The database
+ * and sync (Person 4) plug in at the TODO (Person 4) comments.
  */
 
 const http = require("http");
 const os = require("os");
 const { WebSocketServer } = require("ws");
+const { getCodec, detectProtocol } = require("../../protocol/index.js");
 const clients = require("./clients");
 const { routeMessage } = require("./router");
+const { handleLogin, handleLogout } = require("./session");
+const { sendError } = require("./send");
 const { serveClient } = require("./static");
+const stats = require("./stats");
 
 const PORT = process.env.PORT || 3000;
 const HEARTBEAT_MS = 10_000; // how often we ping clients to detect dead sockets
@@ -30,7 +35,13 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, online: clients.onlineUsers() }));
     return;
   }
-  // TODO (Person 4): handle the metrics page route here, before the client.
+  // Live numbers for the metrics page; the page can fetch this every second.
+  if (req.url === "/stats") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(stats.snapshot()));
+    return;
+  }
+  // TODO (Person 4): serve the metrics page route here, before the client.
   serveClient(req, res);
 });
 
@@ -39,7 +50,10 @@ const wss = new WebSocketServer({ server });
 wss.on("connection", (socket, req) => {
   const ip = req.socket.remoteAddress;
   socket.isAlive = true;
-  socket.userId = null; // set once the client sends a "hello"
+  socket.username = null;   // set once the client logs in (session.js)
+  // Not "socket.protocol": ws already uses that name (read-only) for something else.
+  socket.protocolName = "json"; // updated from each frame the client sends
+  stats.connectionOpened();
   console.log(`[connect] ${ip}`);
 
   // A pong proves the client is still reachable.
@@ -47,28 +61,28 @@ wss.on("connection", (socket, req) => {
     socket.isAlive = true;
   });
 
-  socket.on("message", (raw) => {
+  socket.on("message", (raw, isBinary) => {
+    // The frame type tells us the protocol: text = Protocol A (JSON),
+    // binary = Protocol B. Replies go back in the same protocol.
+    socket.protocolName = detectProtocol(isBinary);
+    stats.received(raw.length); // raw is a Buffer, so length = bytes
+
     let msg;
     try {
-      // TODO (Person 2): replace with protocol.decode(raw), which handles
-      // both Protocol A (JSON) and Protocol B (custom format).
-      msg = JSON.parse(raw.toString());
-    } catch {
-      socket.send(JSON.stringify({ type: "error", reason: "bad_format" }));
+      msg = getCodec(socket.protocolName).decode(raw);
+    } catch (err) {
+      console.log(`[bad-format] ${socket.username || ip}: ${err.message}`);
+      sendError(socket, "bad_format");
       return; // a malformed message must never crash the server
     }
 
-    if (msg.type === "hello") {
-      // First message from a client: identify which user owns this socket.
-      socket.userId = msg.from;
-      clients.add(msg.from, socket);
-      console.log(`[hello] ${msg.from} (${clients.count()} online)`);
-      // TODO (Person 4): push any messages missed while offline.
+    if (msg.type === "login" || msg.type === "register") {
+      handleLogin(socket, msg);
       return;
     }
 
-    if (!socket.userId) {
-      socket.send(JSON.stringify({ type: "error", reason: "say_hello_first" }));
+    if (!socket.username) {
+      sendError(socket, "login_first");
       return;
     }
 
@@ -76,19 +90,16 @@ wss.on("connection", (socket, req) => {
   });
 
   // Closing or erroring affects ONLY this socket; other clients keep going.
-  socket.on("close", () => cleanup(socket, "close"));
+  // The ws library always emits "close" after an "error", so cleanup lives
+  // only in "close"; doing it in both would log the user leaving twice.
+  socket.on("close", () => {
+    stats.connectionClosed();
+    handleLogout(socket, "close");
+  });
   socket.on("error", (err) => {
-    console.log(`[error] ${socket.userId || ip}: ${err.message}`);
-    cleanup(socket, "error");
+    console.log(`[error] ${socket.username || ip}: ${err.message}`);
   });
 });
-
-function cleanup(socket, reason) {
-  if (socket.userId) {
-    clients.remove(socket.userId, socket);
-    console.log(`[${reason}] ${socket.userId} left (${clients.count()} online)`);
-  }
-}
 
 // Heartbeat: phones that lose Wi-Fi often don't send a clean close.
 // Ping every client; any that didn't answer the last ping is terminated.
