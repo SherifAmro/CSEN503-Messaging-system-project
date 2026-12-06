@@ -1,19 +1,19 @@
 ## Additional feature 1: Group chat (Person 3)
 
-- **Features:** create a named group by picking members (creator always included, at least 2 members, fixed at creation); each group has its own chat log; sender names shown; ✓ when the server saves a message, ✓✓ when **every** member has it (`✓ 1/2` while waiting).
+- **Features:** create a named group by picking members (creator always included, fixed at creation); each group has its own chat log; sender names shown; ✓ when the server saves a message, ✓✓ when **every** member has it (`✓ 1/2` while waiting).
 - **Messages:** `group_create {name, members}` → server replies `group_created {groupId, name, members}` to every member; `group_msg {groupId, text, …}` both ways. `groupId` is assigned by the server, so it is always unique.
 - **How a group message travels:**
   1. The sender's phone sends **one** `group_msg`.
-  2. The server checks the sender is a member, saves it once per `msgId` (a resend isn't stored twice), assigns `seq`, and replies `ack`.
+  2. The server checks the sender is a member (before the `ack`, so a rejected message never looks sent), assigns `seq`, saves it once per `msgId` (a resend isn't stored twice), and replies `ack`.
   3. The server forwards it to every other member, each in that member's own protocol (A or B), so one group can mix both.
   4. Each recipient sends `receipt`; the sender gets `delivered` per member and shows ✓✓ when all have arrived.
   5. Offline members receive it through offline sync when they reconnect, since it is stored with its `groupId`.
 - **Design decisions:**
   - **Server fan-out**, not the phone: one upload whatever the group size, and the server already knows members and offline state.
   - **Membership checked on the server**, so a non-member can't post with a made-up `groupId`.
-  - **Members sent on login:** `auth_ok` lists only group names, so the server follows it with a `group_created` per group; the phone needs the member count for "delivered to all".
+  - **Members sent on login:** `auth_ok` lists only group names, so the server follows it with a `group_created` per group. This gives the phone the member count for "delivered to all", and also covers members who were offline when the group was made.
   - **Receipts kept as a set** of who confirmed, so a repeated receipt can't mark a message delivered early.
-- **Code:** `server/src/groups.js` (membership and routing, no socket code), `client/src/state/chatReducer.js` (chat logs, status).
+- **Code:** client `client/src/state/chatReducer.js` (chat logs, status) and `NewGroupDialog.jsx`; server `server/src/router.js` (`createGroup`, `routeGroupMsg`) and `server/src/groups.js` (membership, `sendGroupsOnLogin`).
 
 ## Metric: group chat vs one-to-one latency (Person 3)
 
@@ -33,8 +33,12 @@
 <!--
 NOT PART OF THE REPORT. Before submitting, check:
 - Fill in Setup, the table and Result from the Benchmark CSV.
-- Steps 2 and 3 (membership check, save once, each member's own protocol)
-  must be true in Person 1's real server, not only the mock.
+- Checked against the real server on 2026-12-06: membership check before
+  ack, each member gets its own protocol (A/B mixed group), ✓✓ after all
+  receipts, group members resent at login.
+- NOT true yet, waiting on Person 4: "saves it once per msgId" (step 2)
+  and offline sync (step 5). Re-check once their branch is merged, or
+  remove those parts.
 - If Person 4 stores groups in SQLite, add that to "Design decisions".
 - Where this goes in the final README is a team decision.
 -->
