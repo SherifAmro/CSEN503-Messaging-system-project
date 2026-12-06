@@ -25,6 +25,7 @@ const { serveClient } = require("./static");
 const stats = require("./stats");
 const hooks = require("./hooks");
 const store = require("./database");
+const metrics = require("../metrics/metrics");
 
 // Person 4: save messages in SQLite instead of the RAM-only memory store,
 // so they survive a server restart and reach users who were offline.
@@ -47,7 +48,8 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify(stats.snapshot()));
     return;
   }
-  // TODO (Person 4): serve the metrics page route here, before the client.
+  // Person 4: the live metrics page (/metrics) and its data stream.
+  if (metrics.handleHttp(req, res)) return;
   serveClient(req, res);
 });
 
