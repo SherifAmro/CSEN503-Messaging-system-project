@@ -104,11 +104,19 @@ function createStore(options = {}) {
     },
 
     // ---------- groups (tables owned by Person 4, used by Person 3) ----------
+    // One transaction: the group and ALL its members are saved, or nothing is.
     createGroup(name, createdBy, members) {
-      const { lastInsertRowid } = q.insertGroup.run(name, createdBy, Date.now());
-      const groupId = Number(lastInsertRowid);
-      for (const u of new Set([createdBy, ...members])) q.addMember.run(groupId, u);
-      return groupId;
+      db.exec('BEGIN');
+      try {
+        const { lastInsertRowid } = q.insertGroup.run(name, createdBy, Date.now());
+        const groupId = Number(lastInsertRowid);
+        for (const u of new Set([createdBy, ...members])) q.addMember.run(groupId, u);
+        db.exec('COMMIT');
+        return groupId;
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
     },
     addGroupMember(groupId, username) {
       q.addMember.run(groupId, username);
