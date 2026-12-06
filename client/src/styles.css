@@ -282,6 +282,43 @@ input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); ou
 }
 .composer input { flex: 1; min-width: 0; border-radius: 999px; }
 
+/* ---------- benchmark ---------- */
+
+.bench {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.bench-note { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.bench select {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  font-size: 16px;
+  color: var(--text);
+}
+.bench .small { align-self: flex-start; min-height: 40px; }
+
+.bench-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.bench-table caption { text-align: left; color: var(--muted); font-size: 0.85rem; padding-bottom: 0.4rem; }
+.bench-table th, .bench-table td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--line); }
+.bench-table tr:last-child th, .bench-table tr:last-child td { border-bottom: 0; }
+.bench-table thead th { font-size: 0.85rem; color: var(--muted); font-weight: 600; text-align: right; }
+.bench-table tbody th { text-align: left; font-weight: 500; }
+.bench-table td { text-align: right; }
+
 /* ---------- new group sheet ---------- */
 
 .overlay {

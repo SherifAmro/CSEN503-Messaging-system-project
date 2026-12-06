@@ -2,7 +2,7 @@ import Avatar from './Avatar.jsx';
 import { formatTime } from './time.js';
 
 // The home screen: every group and every user, each opening its own chat log.
-export default function ChatList({ me, protocol, users, groups, chats, onOpen, onNewGroup, onLogout }) {
+export default function ChatList({ me, protocol, users, groups, chats, onOpen, onNewGroup, onBenchmark, onLogout }) {
   // Online people first, then by name.
   const people = [...users].sort(
     (a, b) => Number(b.online) - Number(a.online) || a.username.localeCompare(b.username),
@@ -15,6 +15,7 @@ export default function ChatList({ me, protocol, users, groups, chats, onOpen, o
           <strong>{me}</strong>
           <small>Protocol {protocol === 'binary' ? 'B · Binary' : 'A · JSON'}</small>
         </div>
+        <button className="link" onClick={onBenchmark}>Benchmark</button>
         <button className="link" onClick={onLogout}>Log out</button>
       </header>
 

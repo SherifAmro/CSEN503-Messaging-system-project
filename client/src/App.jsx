@@ -17,6 +17,7 @@ import LoginScreen from './components/LoginScreen.jsx';
 import ChatList from './components/ChatList.jsx';
 import ChatWindow from './components/ChatWindow.jsx';
 import NewGroupDialog from './components/NewGroupDialog.jsx';
+import BenchmarkScreen from './components/BenchmarkScreen.jsx';
 
 export default function App() {
   const [state, dispatch] = useReducer(chatReducer, initialState);
@@ -25,6 +26,7 @@ export default function App() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [activeConv, setActiveConv] = useState(null); // e.g. "u:sara" or "g:3"
   const [showNewGroup, setShowNewGroup] = useState(false);
+  const [showBench, setShowBench] = useState(false);
 
   // Refs hold values the socket callbacks need *right now*. They change
   // instantly, unlike state, which only updates on the next render.
@@ -32,6 +34,8 @@ export default function App() {
   const credsRef = useRef(null); // { mode, username, password, token, protocol }
   const stateRef = useRef(state);
   stateRef.current = state;
+  // While the benchmark runs, it gets a copy of every 'ack' and 'delivered'.
+  const benchListenerRef = useRef(null);
 
   // ---------------- connection ----------------
 
@@ -66,6 +70,7 @@ export default function App() {
     connRef.current = null;
     credsRef.current = null;
     setActiveConv(null);
+    setShowBench(false);
     setLoggingIn(false);
     dispatch({ type: 'reset' });
   }
@@ -104,30 +109,45 @@ export default function App() {
 
       default:
         // ack, delivered, presence, group_created, sync_done, pong
+        if ((msg.type === 'ack' || msg.type === 'delivered') && benchListenerRef.current) {
+          benchListenerRef.current(msg);
+        }
         dispatch({ type: msg.type, msg });
     }
   }
 
   // ---------------- actions from the UI ----------------
 
-  function sendText(text) {
+  /**
+   * Send text to a conversation ("u:<username>" or "g:<groupId>").
+   * Used by the chat window and by the benchmark (same path, so the
+   * benchmark measures the real thing).
+   * @returns {{ msgId: string, sent: boolean }} sent = false if offline right now
+   */
+  function sendMessage(convKey, text) {
     const me = credsRef.current.username;
-    const isGroup = activeConv.startsWith('g:');
-    const target = activeConv.slice(2);
+    const isGroup = convKey.startsWith('g:');
+    const target = convKey.slice(2);
     const msgId = makeMsgId(me);
     const sentAt = Date.now();
 
     // Show it at once as 'pending', before the server has answered.
-    dispatch({ type: 'outgoing', convKey: activeConv, message: { msgId, from: me, text, sentAt } });
+    dispatch({ type: 'outgoing', convKey, message: { msgId, from: me, text, sentAt } });
 
     // Fields as in protocol/spec.js. seq/from are filled in by the server.
     const wire = isGroup
       ? { type: 'group_msg', seq: null, msgId, from: null, groupId: Number(target), text, sentAt, synced: false }
       : { type: 'chat', seq: null, msgId, from: null, to: target, text, sentAt, synced: false };
-    connRef.current?.send(wire);
+    const sent = Boolean(connRef.current?.send(wire));
     // TODO (Person 2): retry. If no 'ack' for this msgId arrives within a
     // few seconds, send the same `wire` object again (same msgId, so the
     // server and receivers drop the duplicate). That gives "no message loss".
+    return { msgId, sent };
+  }
+
+  function subscribeToReceipts(listener) {
+    benchListenerRef.current = listener;
+    return () => { benchListenerRef.current = null; };
   }
 
   function createGroup(name, members) {
@@ -173,8 +193,24 @@ export default function App() {
           }
           messages={state.chats[activeConv] || []}
           receiptsNeeded={receiptsNeeded(state, activeConv)}
-          onSend={sendText}
+          onSend={(text) => sendMessage(activeConv, text)}
           onBack={() => setActiveConv(null)}
+        />
+      </div>
+    );
+  }
+
+  if (showBench) {
+    return (
+      <div className="app">
+        {offlineBanner}
+        <BenchmarkScreen
+          users={others}
+          groups={Object.values(state.groups)}
+          protocol={credsRef.current?.protocol}
+          send={sendMessage}
+          subscribe={subscribeToReceipts}
+          onBack={() => setShowBench(false)}
         />
       </div>
     );
@@ -191,6 +227,7 @@ export default function App() {
         chats={state.chats}
         onOpen={setActiveConv}
         onNewGroup={() => setShowNewGroup(true)}
+        onBenchmark={() => setShowBench(true)}
         onLogout={logout}
       />
       {showNewGroup && (
