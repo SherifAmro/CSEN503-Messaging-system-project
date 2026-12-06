@@ -1,117 +1,62 @@
 /**
- * Group chat (Person 3).
+ * Keeps track of chat groups and who is in each one.
  *
- * Keeps the list of groups and their members, and decides who receives
- * each group message. It never touches sockets or the wire format itself:
- * the caller passes in the function that sends, so this file works the
- * same with Protocol A or B and is easy to test.
+ * Following Person 2's spec, the SERVER picks each group's id (a number),
+ * and the client only chooses the display name. Two groups may share a
+ * name ("Study group") without clashing, because their ids differ.
  *
- * Messages used (protocol/spec.js):
- *   client -> server  group_create { name, members }
- *   server -> client  group_created { groupId, name, members }
- *   both directions   group_msg { seq, msgId, from, groupId, text, sentAt, synced }
- *
- * How the server uses it:
- *   - "group_create" arrives  -> handleGroupCreate(username, msg, sendToUser)
- *   - "group_msg" arrives     -> check isMember(), save + ack it like a chat
- *                                message, then routeGroupMessage(saved, sendToUser)
- *   - right after auth_ok     -> sendGroupsOnLogin(username, socket, send)
- *
- * Storage: in memory for now. TODO (Person 4): keep the groups and
- * group_members tables in SQLite and load them here on startup.
+ * Groups live in memory for now, so they disappear when the server restarts.
+ * TODO (Person 4): load and save groups in the database so they persist.
  */
 
-const groups = new Map(); // groupId -> { groupId, name, members: Set<username> }
-let nextGroupId = 1;
+const { safeSend } = require("./send");
 
-/** Make a group. The creator is always a member. Throws on bad input. */
-function createGroup(creator, name, members) {
-  const cleanName = String(name || "").trim();
-  if (!cleanName) throw new Error("group name is required");
+const groups = new Map(); // groupId (number) -> { id, name, members: Set<username> }
+let nextId = 1;
 
-  const memberSet = new Set(
-    [creator, ...(members || [])].map((m) => String(m).trim()).filter(Boolean)
-  );
-  if (memberSet.size < 2) throw new Error("a group needs at least 2 members");
-
-  const group = { groupId: nextGroupId++, name: cleanName, members: memberSet };
-  groups.set(group.groupId, group);
+function create(name, creator, members) {
+  // The creator is always a member, even if they didn't list themselves.
+  // A Set also removes any name listed twice.
+  const group = { id: nextId++, name, members: new Set([creator, ...members]) };
+  groups.set(group.id, group);
   return group;
 }
 
-function isMember(groupId, username) {
-  const group = groups.get(groupId);
-  return Boolean(group && group.members.has(username));
+function get(groupId) {
+  return groups.get(groupId) || null;
 }
 
-/** All groups this user belongs to. */
+function membersOf(groupId) {
+  const group = groups.get(groupId);
+  return group ? group.members : new Set();
+}
+
+function isMember(groupId, username) {
+  return membersOf(groupId).has(username);
+}
+
+// Every group this user belongs to (sent in auth_ok after login).
 function groupsOf(username) {
   return [...groups.values()].filter((g) => g.members.has(username));
 }
 
-/** Who should receive a group message: every member except the sender. */
-function recipientsOf(groupId, sender) {
-  const group = groups.get(groupId);
-  if (!group) return [];
-  return [...group.members].filter((m) => m !== sender);
-}
-
-/** The group_created message describing a group (Set -> array for the wire). */
-function groupCreatedMessage(group) {
-  return {
-    type: "group_created",
-    groupId: group.groupId,
-    name: group.name,
-    members: [...group.members],
-  };
-}
-
-// ---------------- entry points for the server ----------------
-
 /**
- * A client asked to create a group. Tell every member (creator included),
- * so it appears in everyone's chat list straight away.
- * @param sendToUser (username, msgObject) => void, sends to all that user's
- *                   open sockets, does nothing if they're offline
- * Throws if the request is invalid; the caller replies with an error.
+ * (Person 3) Called by session.js right after auth_ok.
+ *
+ * auth_ok only lists each group's id and name, but the client also needs
+ * the members (to show "delivered to all" as ✓✓, and the member list).
+ * So send one group_created per group, the same message a client gets when
+ * a group is first made, and the client handles both the same way.
  */
-function handleGroupCreate(username, msg, sendToUser) {
-  const group = createGroup(username, msg.name, msg.members);
-  const announcement = groupCreatedMessage(group);
-  for (const member of group.members) sendToUser(member, announcement);
-  return group;
-}
-
-/**
- * Forward a group message that the server has already checked, saved
- * (with seq and from filled in) and acknowledged to the sender.
- * Online members get it now. Offline members get it from offline sync
- * when they reconnect, because it is saved with its groupId.
- */
-function routeGroupMessage(msg, sendToUser) {
-  for (const member of recipientsOf(msg.groupId, msg.from)) {
-    sendToUser(member, msg);
-  }
-}
-
-/**
- * auth_ok only lists group ids and names. Right after it, send one
- * group_created per group so the client also knows every group's members
- * (it needs them to show "delivered 2/3").
- * @param send (socket, msgObject) => void
- */
-function sendGroupsOnLogin(username, socket, send) {
+function sendGroupsOnLogin(username, socket) {
   for (const group of groupsOf(username)) {
-    send(socket, groupCreatedMessage(group));
+    safeSend(socket, {
+      type: "group_created",
+      groupId: group.id,
+      name: group.name,
+      members: [...group.members],
+    });
   }
 }
 
-module.exports = {
-  createGroup,
-  isMember,
-  groupsOf,
-  recipientsOf,
-  handleGroupCreate,
-  routeGroupMessage,
-  sendGroupsOnLogin,
-};
+module.exports = { create, get, membersOf, isMember, groupsOf, sendGroupsOnLogin };
