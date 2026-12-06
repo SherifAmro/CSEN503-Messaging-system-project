@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!--
+  Protocol test page (Person 2). Served by p2-test-server.js at "/".
+  NOT the real chat UI (that's Person 3's React app). It exists to test and
+  demo Protocol A vs B, ACKs, retries and reconnects from a phone.
+  It uses the REAL client code: Person 3's /client/src/net/connection.js
+  (with Person 2's sendReliable / resendPending / heartbeat) + /protocol.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protocol test</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 0; padding: 12px; background: #f6f7f9; color: #1d2330; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  input, select, textarea, button { font: inherit; padding: 8px; border: 1px solid #cbd2dc; border-radius: 8px; }
+  input, textarea { flex: 1; min-width: 120px; }
+  button { background: #2563eb; color: #fff; border: 0; }
+  button.secondary { background: #e5e9f0; color: #1d2330; }
+  #state { font-weight: 600; }
+  #log { background: #fff; border-radius: 10px; padding: 8px; height: 45vh; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+  .me { color: #2563eb; } .them { color: #15803d; } .sys { color: #6b7280; font-size: 13px; }
+  .status { font-size: 12px; color: #6b7280; }
+</style>
+</head>
+<body>
+<h1>Protocol test page <span id="state" class="sys">offline</span></h1>
+
+<div class="row">
+  <select id="protocol">
+    <option value="json">Protocol A: JSON</option>
+    <option value="binary">Protocol B: binary</option>
+  </select>
+  <input id="user" placeholder="username">
+  <input id="pass" placeholder="password" type="password">
+  <button id="register">Register</button>
+  <button id="login" class="secondary">Log in</button>
+</div>
+<div class="row">
+  <input id="to" placeholder="send to (username)">
+  <textarea id="text" rows="2" placeholder="message (try Arabic, quotes, \n, emoji…)"></textarea>
+  <button id="send">Send</button>
+  <button id="burst" class="secondary">Send 1…10</button>
+</div>
+<div class="row sys" id="sizes">Size of your last message: –</div>
+<div id="log"></div>
+
+<script type="module">
+  import { createConnection } from '/client/src/net/connection.js';
+  import { getCodec } from '/protocol/index.js';
+
+  const $ = (id) => document.getElementById(id);
+  const session = { mode: 'login', username: '', password: '', token: null, lastSeq: 0, seen: new Set() };
+  const statusEls = new Map(); // msgId -> the "sending / sent / delivered" label
+  let conn = null;
+
+  // 32 random hex characters. Not crypto.randomUUID(): browsers block it on http://<laptop-ip> pages.
+  function newMsgId() {
+    return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  function setStatus(msgId, status) {
+    const el = statusEls.get(msgId);
+    if (el && !(status === 'sent' && el.textContent === ' delivered')) el.textContent = ' ' + status;
+  }
+
+  function line(html, cls) {
+    const div = document.createElement('div');
+    div.className = cls;
+    div.innerHTML = html;
+    $('log').append(div);
+    $('log').scrollTop = 1e9;
+    return div;
+  }
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  // mode: 'register' or 'login'. keepToken: reconnect for a protocol switch.
+  function start(mode, keepToken = false) {
+    session.mode = mode;
+    session.username = $('user').value.trim();
+    session.password = $('pass').value;
+    if (!keepToken) session.token = null;
+    if (conn) conn.close();
+    const protocol = $('protocol').value;
+    conn = createConnection({
+      protocol,
+      // On every (re)connect: log in again, with the token once we have one.
+      onStatus: (s) => {
+        $('state').textContent = `${s} · ${protocol}`;
+        if (s !== 'open') return;
+        conn.send(session.token
+          ? { type: 'login', username: session.username, password: null, token: session.token, lastSeq: session.lastSeq }
+          : { type: session.mode, username: session.username, password: session.password, token: null, lastSeq: session.lastSeq });
+      },
+      onMessage: (m) => {
+        if (m.type === 'auth_ok') {
+          session.token = m.token;
+          line(`logged in as ${esc(m.username)}`, 'sys');
+          const resent = conn.resendPending(); // un-ACKed messages go out again now
+          if (resent) line(`resent ${resent} message(s) that had no ack`, 'sys');
+        }
+        else if (m.type === 'ack') setStatus(m.msgId, 'sent');
+        else if (m.type === 'delivered') setStatus(m.msgId, 'delivered');
+        else if (m.type === 'auth_error' || m.type === 'error') line('⚠ ' + esc(m.reason), 'sys');
+        else if (m.type === 'sync_done') { if (m.count) line(`synced ${m.count} missed message(s)`, 'sys'); }
+        else if (m.type === 'presence') line('online: ' + m.users.filter((u) => u.online).map((u) => esc(u.username)).join(', '), 'sys');
+        else if (m.type === 'chat' || m.type === 'group_msg') {
+          if (m.seq > session.lastSeq) session.lastSeq = m.seq;
+          if (session.seen.has(m.msgId)) return;          // duplicate -> ignore
+          session.seen.add(m.msgId);
+          const mine = m.from === session.username;
+          line(`<b>${esc(m.from)} → ${esc(m.to ?? 'group ' + m.groupId)}</b>${m.synced ? ' <span class="status">(synced)</span>' : ''}\n${esc(m.text)}`, mine ? 'me' : 'them');
+          // Tell the sender we got it -> they see "delivered".
+          if (!mine) conn.send({ type: 'receipt', msgId: m.msgId, from: m.from });
+        }
+      },
+    });
+  }
+
+  function sendText(text) {
+    // All fields in spec order; seq/from are filled in by the server.
+    const msg = { type: 'chat', seq: null, msgId: newMsgId(), from: null, to: $('to').value.trim(), text, sentAt: Date.now(), synced: false };
+    session.seen.add(msg.msgId);
+    const div = line(`<b>me → ${esc(msg.to)}</b>\n${esc(text)}`, 'me');
+    const st = document.createElement('span'); st.className = 'status'; st.textContent = ' sending';
+    div.append(st); statusEls.set(msg.msgId, st);
+    conn.sendReliable(msg); // kept and resent every 3 s until its ack
+    // Show the size of this exact message in BOTH protocols (the A vs B difference, live).
+    const a = getCodec('json'), b = getCodec('binary');
+    $('sizes').textContent = `Size of your last message: Protocol A (JSON) ${a.size(a.encode(msg))} B · Protocol B (binary) ${b.size(b.encode(msg))} B`;
+  }
+
+  $('register').onclick = () => start('register');
+  $('login').onclick = () => start('login');
+  $('send').onclick = () => { if (conn && $('text').value) { sendText($('text').value); $('text').value = ''; } };
+  $('burst').onclick = () => { if (conn) for (let i = 1; i <= 10; i++) sendText(String(i)); };
+  // Switching protocol reconnects and logs in again with the token.
+  $('protocol').onchange = () => { if (conn && session.token) start('login', true); };
+</script>
+</body>
+</html>
