@@ -9,11 +9,7 @@
 const clients = require("./clients");
 const groups = require("./groups");
 const { safeSend, sendError } = require("./send");
-
-// Every chat/group message gets a server sequence number, so clients can
-// say "send me everything after seq N" when they reconnect.
-// TODO (Person 4): use the database row id instead, so seq survives restarts.
-let nextSeq = 1;
+const hooks = require("./hooks");
 
 function routeMessage(socket, msg) {
   switch (msg.type) {
@@ -22,9 +18,7 @@ function routeMessage(socket, msg) {
     case "group_create": return createGroup(socket, msg);
     case "receipt":      return routeReceipt(socket, msg);
     case "ping":         return safeSend(socket, { type: "pong", t: msg.t });
-    case "sync":
-      // TODO (Person 4): send every stored message with seq > msg.lastSeq.
-      return safeSend(socket, { type: "sync_done", count: 0 });
+    case "sync":         return hooks.pushMissedMessages(socket, msg.lastSeq);
     default:
       // e.g. a client sending a server-only type like "auth_ok".
       return sendError(socket, "unexpected_type");
@@ -37,24 +31,10 @@ function routeChat(socket, msg) {
     return sendError(socket, "bad_message");
   }
 
-  // Build a fresh object with exactly the spec's fields, filled in by the server.
-  const out = {
-    type: "chat",
-    seq: nextSeq++,
-    msgId: msg.msgId,      // made by the client; never changed (no duplicates/loss)
-    from: socket.username,
-    to: msg.to,
-    text: msg.text,
-    sentAt: msg.sentAt,    // client's send time, used for latency metrics
-    synced: false,         // true only when Person 4 resends it after a reconnect
-  };
+  const saved = saveOnce(socket, { to: msg.to, groupId: null, ...pick(msg) });
+  if (!saved) return; // a retry we already delivered, or saving failed
 
-  // TODO (Person 4): save `out` to the database BEFORE acknowledging,
-  // and skip it if msgId was already stored (no duplicates).
-
-  // Ack tells the sender "saved", so it stops retrying (no loss).
-  safeSend(socket, { type: "ack", msgId: out.msgId, seq: out.seq });
-  deliverTo(out.to, out);
+  deliverTo(saved.to, hooks.toWireMessage(saved, false));
 }
 
 // Message to a group: one copy to every member except the sender.
@@ -68,23 +48,48 @@ function routeGroupMsg(socket, msg) {
     return sendError(socket, "not_in_group");
   }
 
-  const out = {
-    type: "group_msg",
-    seq: nextSeq++,
-    msgId: msg.msgId,
-    from: socket.username,
-    groupId: msg.groupId,
-    text: msg.text,
-    sentAt: msg.sentAt,
-    synced: false,
-  };
+  const saved = saveOnce(socket, { to: null, groupId: msg.groupId, ...pick(msg) });
+  if (!saved) return;
 
-  // TODO (Person 4): save `out` before acknowledging (same as routeChat).
-  safeSend(socket, { type: "ack", msgId: out.msgId, seq: out.seq });
-
-  for (const member of groups.membersOf(out.groupId)) {
+  const out = hooks.toWireMessage(saved, false);
+  for (const member of groups.membersOf(saved.groupId)) {
     if (member !== socket.username) deliverTo(member, out);
   }
+}
+
+// The fields every chat and group message shares. `from` comes from the
+// login, never from the client.
+function pick(msg) {
+  return { msgId: msg.msgId, text: msg.text, sentAt: msg.sentAt };
+}
+
+/**
+ * Save the message (once per msgId), then ack it.
+ * Returns the saved message (with its server seq) if it should be delivered,
+ * or null if it must not be delivered.
+ *
+ *  - New message      -> ack, return it: deliver.
+ *  - Same msgId again -> the client retried because our ack got lost.
+ *                        Ack again with the ORIGINAL seq, return null:
+ *                        it was already delivered once (no duplicates).
+ *  - Save failed      -> no ack, so the client retries later (no loss).
+ */
+function saveOnce(socket, fields) {
+  let result;
+  try {
+    result = hooks.saveMessage({ ...fields, from: socket.username });
+  } catch (err) {
+    console.log(`[save-failed] ${socket.username}: ${err.message}`);
+    return null;
+  }
+
+  const { message, duplicate } = result;
+  safeSend(socket, { type: "ack", msgId: message.msgId, seq: message.seq });
+  if (duplicate) {
+    console.log(`[duplicate] ${socket.username} resent ${message.msgId}, acked again`);
+    return null;
+  }
+  return message;
 }
 
 function createGroup(socket, msg) {

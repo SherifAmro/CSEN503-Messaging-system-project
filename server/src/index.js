@@ -22,6 +22,7 @@ const { routeMessage } = require("./router");
 const { handleLogin, handleLogout } = require("./session");
 const { sendError } = require("./send");
 const { serveClient } = require("./static");
+const stats = require("./stats");
 
 const PORT = process.env.PORT || 3000;
 const HEARTBEAT_MS = 10_000; // how often we ping clients to detect dead sockets
@@ -34,7 +35,13 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, online: clients.onlineUsers() }));
     return;
   }
-  // TODO (Person 4): handle the metrics page route here, before the client.
+  // Live numbers for the metrics page; the page can fetch this every second.
+  if (req.url === "/stats") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(stats.snapshot()));
+    return;
+  }
+  // TODO (Person 4): serve the metrics page route here, before the client.
   serveClient(req, res);
 });
 
@@ -46,6 +53,7 @@ wss.on("connection", (socket, req) => {
   socket.username = null;   // set once the client logs in (session.js)
   // Not "socket.protocol": ws already uses that name (read-only) for something else.
   socket.protocolName = "json"; // updated from each frame the client sends
+  stats.connectionOpened();
   console.log(`[connect] ${ip}`);
 
   // A pong proves the client is still reachable.
@@ -57,6 +65,7 @@ wss.on("connection", (socket, req) => {
     // The frame type tells us the protocol: text = Protocol A (JSON),
     // binary = Protocol B. Replies go back in the same protocol.
     socket.protocolName = detectProtocol(isBinary);
+    stats.received(raw.length); // raw is a Buffer, so length = bytes
 
     let msg;
     try {
@@ -83,7 +92,10 @@ wss.on("connection", (socket, req) => {
   // Closing or erroring affects ONLY this socket; other clients keep going.
   // The ws library always emits "close" after an "error", so cleanup lives
   // only in "close"; doing it in both would log the user leaving twice.
-  socket.on("close", () => handleLogout(socket, "close"));
+  socket.on("close", () => {
+    stats.connectionClosed();
+    handleLogout(socket, "close");
+  });
   socket.on("error", (err) => {
     console.log(`[error] ${socket.username || ip}: ${err.message}`);
   });

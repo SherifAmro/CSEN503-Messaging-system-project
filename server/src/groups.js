@@ -9,6 +9,8 @@
  * TODO (Person 4): load and save groups in the database so they persist.
  */
 
+const { safeSend } = require("./send");
+
 const groups = new Map(); // groupId (number) -> { id, name, members: Set<username> }
 let nextId = 1;
 
@@ -38,7 +40,23 @@ function groupsOf(username) {
   return [...groups.values()].filter((g) => g.members.has(username));
 }
 
-// TODO (Person 3): add sendGroupsOnLogin(username, socket) here.
-// session.js will call it right after sending auth_ok.
+/**
+ * (Person 3) Called by session.js right after auth_ok.
+ *
+ * auth_ok only lists each group's id and name, but the client also needs
+ * the members (to show "delivered to all" as ✓✓, and the member list).
+ * So send one group_created per group, the same message a client gets when
+ * a group is first made, and the client handles both the same way.
+ */
+function sendGroupsOnLogin(username, socket) {
+  for (const group of groupsOf(username)) {
+    safeSend(socket, {
+      type: "group_created",
+      groupId: group.id,
+      name: group.name,
+      members: [...group.members],
+    });
+  }
+}
 
-module.exports = { create, get, membersOf, isMember, groupsOf };
+module.exports = { create, get, membersOf, isMember, groupsOf, sendGroupsOnLogin };
