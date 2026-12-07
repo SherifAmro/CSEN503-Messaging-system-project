@@ -150,6 +150,22 @@ test('PROTOCOL=json: a binary frame gets an error, and the same socket keeps wor
   } finally { ws.close(); await srv.stop(); }
 });
 
+test('login for an unknown user with no password is refused, and the server keeps running', async () => {
+  const srv = await startServer();
+  const replies = [];
+  const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/`);
+  ws.onmessage = (e) => replies.push(JSON.parse(e.data));
+  try {
+    await until(() => ws.readyState === WebSocket.OPEN, 5000, 'socket open');
+    ws.send(JSON.stringify({ type: 'login', username: 'ghost', lastSeq: 0 })); // no password field at all
+    await until(() => replies.length === 1, 5000, 'reply');
+    assert.equal(replies[0].type, 'auth_error');
+    const a = phone(srv.port, 'alice', 'json'); // the server is still up for everyone else
+    await until(() => a.authed === 1, 5000, 'another user can still register');
+    a.conn.close();
+  } finally { ws.close(); await srv.stop(); }
+});
+
 // ---------- Fake server: things the test server can't do on purpose ----------
 // It logs anyone in, can drop the first ACK, can stop answering pings, and can
 // be shut down and restarted on the same port (accounts don't matter here).
