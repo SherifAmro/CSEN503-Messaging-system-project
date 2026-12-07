@@ -1,6 +1,6 @@
 # Person 2 status: application-layer protocols
 
-Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, including Person 4's PRs #3 and #4; one `server/package.json` conflict resolved: Person 4's scripts kept as they are, plus my `test:p2`). Everything under Done is in `main` (PR #2), except the integration tests, which are on my branch until my next PR.
+Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2 and #5), except the `p2` scripts, which are on my branch until my next PR. When merging Person 4's PR #4, one `server/package.json` conflict was resolved: their scripts kept as they are, plus my `test:p2`.
 
 ## Done
 - `protocol/spec.js`: the shared message spec. 17 types, each with a 1-byte code and its fields in a fixed order. `VERSION = 1`
@@ -42,6 +42,11 @@ Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, includin
     - burst of 5 shown once each
     - message typed while the server was down showed ○, then was resent after the app reconnected, shown once, ✓✓
     - no app errors in the console
+- `bench/protocol-bench.mjs`: my metric, Protocol A vs B. Run from the repo root: `node bench/protocol-bench.mjs 200` (needs `cd server && npm install` first). Tables go to `bench/results/protocol-summary.md` (not committed)
+  - Size, exact for 9 typical messages: B saves 34% on a 100-char chat, 40–78% on ack / ping / presence, 7% on a 1000-char chat
+  - Latency, 200 chats per protocol after 20 warm-up, one at a time, one clock: mean 0.14–0.17 ms (A) vs 0.17–0.22 ms (B) on 3 runs (cloud test machine, Xeon 2.1 GHz, Linux, Node 22). My laptop's numbers will replace these in the report
+  - CPU, encode + decode of one 100-char chat: 1.2–2.2 µs (A) vs 3.2–4.6 µs (B)
+- `p2` scripts in `server/package.json`, after Person 4's: `npm run p2` (both protocols), `p2:json` (A only), `p2:binary` (B only), `p2:lossy` (`DROP_RATE=0.3`). Each starts in the right mode (checked 2026-12-07)
 - `server/test/person2.test.mjs` + `npm run test:p2`: 11 integration tests using Person 3's real `connection.js` against `p2-test-server.js` (plus a small fake server inside the test for lost ACKs, restarts and dead connections). Works on Windows (no Linux-only signals). About 48 s:
   - each protocol: special characters + burst of 10 arrive unchanged, once each, in order
   - JSON phone ↔ binary phone
@@ -53,21 +58,19 @@ Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, includin
   - server restart → messages typed while it was down are sent after login, in order
   - heartbeat: no pong for 10 s → reconnect, one ping timer afterwards
   - 10/10 on 3 runs in a row, then 11/11 after the fix below (2026-12-07)
+- `docs/report/protocols.md`: my report section, in the team's `docs/report/` format: shared message model, Protocol A, Protocol B (with the 32-byte example), how they're chosen and compared, client reliability, and the metric with results. Every number and behaviour checked against the code and the benchmark output (2026-12-07). ~1200 words with 4 tables
+- `docs/person2-guide.md`: my study guide (files, how it works step by step, how to run, demo checklist, oral-defense answers), updated to what's actually in the repo
 - Fixed (reported by a teammate): `p2-test-server.js` crashed on `login` for an unknown username with no password (`undefined === undefined` let it "log in", then `users.get(...).token` threw). It now checks the user exists and the password is a string. The new test fails on the old code and passes on the fixed one. The real server is not affected
 
 ## In progress
-- Next: `p2`, `p2:json`, `p2:binary`, `p2:lossy` scripts in `server/package.json` (ready, after Person 4's scripts)
+- Run `node bench/protocol-bench.mjs 200` on my laptop and replace the latency and CPU numbers in `docs/report/protocols.md` (they're from a cloud test machine; sizes are exact everywhere)
+- PR into `main` for the benchmark, report and guide
 
 ## Not started
-- `bench/protocol-bench.mjs`: my metric, Protocol A vs B (size, latency, CPU), run on my laptop
-- `docs/protocol-spec.md` + `docs/person2-guide.md`: report section. To fix before committing:
-  - binary example is **32 bytes**
-  - use my own benchmark numbers
-  - `msgId` is any unique string (Person 3 uses `<username>-<ms>-<counter>-<random>`)
-  - Node **22.13+**
-  - the guide's Vite advice must keep Person 3's `fs.allow: ['.', '../protocol']`, not `'..'`
+- Nothing else from my part of the split
 
 ## Needs from others
+- **Everyone:** my report section is ~1200 words (Person 1's ~650). If the report runs over 3 pages, the notes at the bottom of `docs/report/protocols.md` say what to cut first
 - **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed and now in `main`, and tested in your React app. Have a look at the 2-line `App.jsx` change if you like
 - **Person 1 (Sherif):**
   - Nothing to test for me: I tested the React app with my retry on `main` (see Done). A try on real phones is still welcome
@@ -105,10 +108,11 @@ cd protocol && npm test          # 10 unit tests (Node 22.13+ for the whole proj
 cd server && npm install && npm start      # real server; then the client as in Person 3's status
 
 # my demo server (stop the real server first: both use port 3000). Open http://localhost:3000 or http://<laptop-ip>:3000
-cd server && node p2-test-server.js                                                  # both protocols
-cd server && node -e "process.env.PROTOCOL='json'; require('./p2-test-server.js')"    # Protocol A only
-cd server && node -e "process.env.PROTOCOL='binary'; require('./p2-test-server.js')"  # Protocol B only
-cd server && node -e "process.env.DROP_RATE='0.3'; require('./p2-test-server.js')"    # loses 30%: retry still delivers all
+cd server && npm run p2           # both protocols
+cd server && npm run p2:json      # Protocol A only
+cd server && npm run p2:binary    # Protocol B only
+cd server && npm run p2:lossy     # loses 30% of messages and some ACKs: retry still delivers all
+# Windows PowerShell: use npm.cmd instead of npm if scripts are blocked
 ```
 ```bash
 cd server && npm install && npm run test:p2   # 11 integration tests, about 48 s
