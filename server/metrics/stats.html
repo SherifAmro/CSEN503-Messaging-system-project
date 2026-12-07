@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<!--
+  Live server metrics page (Person 4). Served by metrics.js at /metrics.
+  It opens ONE long-lived connection to /metrics/stream (Server-Sent Events)
+  and redraws the numbers every time the server pushes a new snapshot
+  (once per second). No reload needed. The numbers come from Person 1's
+  server/src/stats.js (the same ones as GET /stats).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server metrics</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#6b7280; --accent:#2563eb; --ok:#16a34a; --bad:#dc2626; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:16px 20px; display:flex; align-items:center; gap:10px; }
+  h1 { font-size:20px; margin:0; }
+  #status { font-size:13px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  #dot { width:9px; height:9px; border-radius:50%; background:var(--bad); }
+  main { padding:0 20px 24px; display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); }
+  .card { background:var(--card); border-radius:12px; padding:14px 16px; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .label { color:var(--muted); font-size:13px; }
+  .value { font-size:30px; font-weight:650; font-variant-numeric:tabular-nums; margin-top:2px; }
+  .small { color:var(--muted); font-size:12px; margin-top:2px; }
+  .wide { grid-column:1 / -1; }
+  svg { width:100%; height:80px; display:block; }
+  #users span { display:inline-block; background:#e8efff; color:var(--accent); border-radius:999px; padding:3px 10px; margin:4px 6px 0 0; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Server metrics</h1>
+  <div id="status"><span id="dot"></span><span id="statusText">connecting…</span></div>
+</header>
+<main>
+  <div class="card"><div class="label">Active connections</div><div class="value" id="conn">0</div><div class="small">open sockets right now</div></div>
+  <div class="card"><div class="label">Online users</div><div class="value" id="online">0</div><div class="small">logged in</div></div>
+  <div class="card"><div class="label">Messages in / second</div><div class="value" id="mIn">0</div><div class="small" id="totalIn">0 total</div></div>
+  <div class="card"><div class="label">Messages out / second</div><div class="value" id="mOut">0</div><div class="small" id="totalOut">0 total</div></div>
+  <div class="card"><div class="label">Bytes in / second</div><div class="value" id="bIn">0</div><div class="small" id="totalBIn">0 total</div></div>
+  <div class="card"><div class="label">Bytes out / second</div><div class="value" id="bOut">0</div><div class="small" id="totalBOut">0 total</div></div>
+  <div class="card wide"><div class="label">Messages in / second (last 60 s) <span id="chartMax"></span></div><svg id="chart" viewBox="0 0 600 80" preserveAspectRatio="none"></svg></div>
+  <div class="card wide"><div class="label">Who is online</div><div id="users"></div><div class="small" id="uptime"></div></div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const fmtBytes = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
+
+  function draw(history) {
+    const svg = $('chart');
+    if (!history.length) { svg.innerHTML = ''; return; }
+    const max = Math.max(1, ...history.map((h) => h.messagesIn));
+    const step = 600 / 59;
+    const pts = history.map((h, i) => {
+      const x = (60 - history.length + i) * step;
+      const y = 76 - (h.messagesIn / max) * 70;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    });
+    svg.innerHTML =
+      '<polyline fill="none" stroke="#2563eb" stroke-width="2" vector-effect="non-scaling-stroke" points="' + pts.join(' ') + '"/>';
+    $('chartMax').textContent = '· peak ' + max;
+  }
+
+  function render(s) {
+    $('conn').textContent = s.activeConnections;
+    $('online').textContent = s.onlineUsers;
+    $('mIn').textContent = s.perSecond.messagesIn;
+    $('mOut').textContent = s.perSecond.messagesOut;
+    $('bIn').textContent = fmtBytes(s.perSecond.bytesIn);
+    $('bOut').textContent = fmtBytes(s.perSecond.bytesOut);
+    $('totalIn').textContent = s.totals.messagesIn + ' total';
+    $('totalOut').textContent = s.totals.messagesOut + ' total';
+    $('totalBIn').textContent = fmtBytes(s.totals.bytesIn) + ' total';
+    $('totalBOut').textContent = fmtBytes(s.totals.bytesOut) + ' total';
+    // textContent (not innerHTML) so a username can never inject HTML.
+    $('users').replaceChildren(...(s.users.length
+      ? s.users.map((u) => Object.assign(document.createElement('span'), { textContent: u }))
+      : [Object.assign(document.createElement('div'), { className: 'small', textContent: 'nobody logged in' })]));
+    $('uptime').textContent = 'server up for ' + s.uptimeSec + ' s';
+    draw(s.history);
+  }
+
+  // EventSource reconnects by itself if the server restarts.
+  const es = new EventSource('/metrics/stream');
+  es.onopen = () => { $('dot').style.background = 'var(--ok)'; $('statusText').textContent = 'live'; };
+  es.onerror = () => { $('dot').style.background = 'var(--bad)'; $('statusText').textContent = 'disconnected, retrying…'; };
+  es.onmessage = (e) => render(JSON.parse(e.data));
+</script>
+</body>
+</html>

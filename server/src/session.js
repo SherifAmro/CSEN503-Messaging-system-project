@@ -10,22 +10,48 @@ const clients = require("./clients");
 const groups = require("./groups");
 const { safeSend } = require("./send");
 const hooks = require("./hooks");
+const auth = require("../auth/auth");
+const store = require("./database");
 
-function handleLogin(socket, msg) {
-  const username = typeof msg.username === "string" ? msg.username.trim() : "";
-  if (!username) {
+async function handleLogin(socket, msg) {
+  const requested = typeof msg.username === "string" ? msg.username.trim() : "";
+  if (!requested) {
     safeSend(socket, { type: "auth_error", reason: "bad_username" });
     return;
   }
-  if (socket.username) {
+  // loggingIn: a second login on this socket while the password is still
+  // being checked is refused too, so one socket never logs in twice.
+  if (socket.username || socket.loggingIn) {
     safeSend(socket, { type: "auth_error", reason: "already_logged_in" });
     return;
   }
 
-  // TODO (Person 4): for "register", create the account; for "login",
-  // check the password or token. Reply auth_error and return on failure.
-  // Until then, any username is accepted so the demo and tests work.
+  // Person 4: "register" creates the account; "login" checks the token
+  // (automatic re-login after a reconnect) or else the password.
+  // Hashing the password takes ~50 ms on a background thread, so other
+  // users' messages are not held up while we wait.
+  socket.loggingIn = true;
+  let result;
+  try {
+    result = msg.type === "register"
+      ? await auth.register(store, requested, msg.password)
+      : await auth.login(store, { username: requested, password: msg.password, token: msg.token });
+  } catch (err) {
+    console.log(`[auth-failed] ${requested}: ${err.message}`);
+    result = { ok: false, reason: "Server error, please try again" };
+  } finally {
+    socket.loggingIn = false;
+  }
+  if (!result.ok) {
+    console.log(`[auth-error] ${requested}: ${result.reason}`);
+    safeSend(socket, { type: "auth_error", reason: result.reason });
+    return;
+  }
+  // The phone may have disconnected while we were checking the password.
+  // Don't mark a closed socket as online.
+  if (socket.readyState !== socket.OPEN) return;
 
+  const username = result.username;
   const wasOnline = clients.isOnline(username); // already on another device?
   socket.username = username;
   clients.add(username, socket);
@@ -34,7 +60,7 @@ function handleLogin(socket, msg) {
   safeSend(socket, {
     type: "auth_ok",
     username,
-    token: null, // TODO (Person 4): real session token
+    token: result.token, // saved by the client for automatic re-login
     groups: groups.groupsOf(username).map((g) => ({ id: g.id, name: g.name })),
   });
 

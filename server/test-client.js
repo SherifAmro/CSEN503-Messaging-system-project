@@ -3,6 +3,8 @@
  *
  * Usage:  node test-client.js <yourName> [json|binary] [serverUrl]
  *   json   = Protocol A (default), binary = Protocol B
+ *   The password is "test1234" (or set CHAT_PASSWORD). The first time,
+ *   the account is created (register); after that it logs in.
  *
  * Then type:
  *   <user> <message>            one-to-one chat
@@ -18,14 +20,16 @@ const { getCodec } = require("../protocol/index.js");
 const me = process.argv[2] || "alice";
 const codec = getCodec(process.argv[3] || "json");
 const url = process.argv[4] || "ws://localhost:3000";
+const password = process.env.CHAT_PASSWORD || "test1234";
 const ws = new WebSocket(url);
+let triedLogin = false; // register first; if the name is taken, log in instead
 
 function send(obj) {
   ws.send(codec.encode(obj));
 }
 
 ws.on("open", () => {
-  send({ type: "login", username: me, password: null, token: null, lastSeq: null });
+  send({ type: "register", username: me, password, lastSeq: null });
   console.log(`Connected as ${me} using ${codec.name}. Type: <to> <message>`);
 });
 
@@ -43,6 +47,9 @@ ws.on("message", (raw) => {
     console.log(`\n[presence] ${list.join(", ")}`);
   } else if (msg.type === "delivered") {
     console.log(`\n[delivered] to ${msg.by}`);
+  } else if (msg.type === "auth_error" && !triedLogin) {
+    triedLogin = true; // account already exists: log in with the same password
+    send({ type: "login", username: me, password, token: null, lastSeq: null });
   } else if (msg.type === "ack") {
     console.log(`\n[ack] seq ${msg.seq}`);
   } else {
