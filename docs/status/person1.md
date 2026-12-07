@@ -20,18 +20,20 @@ Branch: `main` (I work directly on `main`). Person 2's protocol branch (first 3 
 - Merged Person 3's branch into `main` (2026-12-06). One conflict in `session.js`, resolved so login sends `auth_ok` → groups (`sendGroupsOnLogin`) → missed messages → presence. Checked with Person 3's built client served at `/`
 - **Scalability metric:** `server/bench/scalability.js` runs 1, 2, 3, 4 clients sending at the same time (200 messages each, one every 10 ms, client i → client i+1) and records delivery latency on one clock. Results in `docs/measurements/scalability-json.md` and `scalability-binary.md` (+ `.csv`). On my laptop over localhost: average 0.3–0.4 ms for 1–4 clients in both protocols, 0 lost. Latency does not grow with the number of clients
 
+- **Report section draft:** `docs/report/server-networking.md` (~650 words incl. metric table): network/link layer (`0.0.0.0`, LAN IP, firewall, hotspot), transport (why WebSocket over TCP, one port, both protocols, ack + save once per `msgId`), server (online users, heartbeat, `safeSend`, reconnect sync), scalability metric with results. Notes at the bottom list what to re-check before submitting
+
 ## In progress
 - Nothing right now
 
 ## Not started
-- Optional: run the scalability script from a second laptop over Wi-Fi (`node bench/scalability.js ws://<server-ip>:3000`) to include real network delay
-- My README/report section: why WebSocket over TCP, `0.0.0.0` + LAN IP, disconnect detection, online-user tracking
+- Optional: run the scalability script from a second laptop over Wi-Fi (`node bench/scalability.js ws://<server-ip>:3000`) to include real network delay: why WebSocket over TCP, `0.0.0.0` + LAN IP, disconnect detection, online-user tracking
 
 ## Needs from others
 - **Person 4:** plug your store in with one line at server start: `require("./hooks").useStore(createStore())` (from `server/src/`, `createStore` from `../db/store`). Your `saveMessage` / `getMessagesSince` already match what I call
 - **Person 4:** move groups into SQLite (TODO at the top of `server/src/groups.js`). Keep `create`, `get`, `membersOf`, `isMember`, `groupsOf` and the `{ id, name, members }` fields (Person 3's `sendGroupsOnLogin` uses them). Until then **group messages are missing from sync when your store is used**, because your `group_members` table is empty
 - **Person 4:** password/token check in `handleLogin` in `server/src/session.js` (marked `TODO (Person 4)`); right now any username logs in
 - **Person 3:** nothing. Keep sending `lastSeq` in `login`; no separate `sync` needed
+- **Everyone:** decide where each report section goes in the final README/PDF. Mine is ~1 page and can be cut if we run over 3 pages
 
 ## Others can use
 - `hooks.useStore(store)`: store needs `saveMessage({ msgId, from, to, groupId, text, sentAt })` → `{ message, duplicate }` and `getMessagesSince(username, lastSeq)` → messages oldest first
