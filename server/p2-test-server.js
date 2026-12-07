@@ -101,13 +101,16 @@ wss.on('connection', (ws) => {
       case 'register':
       case 'login': {
         let username = null;
+        const user = users.get(msg.username); // undefined if no such user
         if (msg.type === 'login' && msg.token && tokens.has(msg.token)) username = tokens.get(msg.token);
         else if (msg.type === 'register' && msg.username && !users.has(msg.username) && msg.password) {
           const token = crypto.randomBytes(12).toString('hex');
           users.set(msg.username, { password: msg.password, token });
           tokens.set(token, msg.username);
           username = msg.username;
-        } else if (msg.type === 'login' && users.get(msg.username)?.password === msg.password) {
+        } else if (msg.type === 'login' && user && typeof msg.password === 'string' && user.password === msg.password) {
+          // The user must exist and a password must be given: otherwise an unknown
+          // name with no password would compare undefined === undefined and "log in".
           username = msg.username;
         }
         if (!username) return send(ws, { type: 'auth_error', reason: 'Wrong username or password' });
