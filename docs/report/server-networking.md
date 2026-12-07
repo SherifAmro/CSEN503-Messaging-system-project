@@ -19,7 +19,7 @@
 - **Online users:** a map `username → set of sockets` (a set allows two devices per user), filled at `login`. A message's sender is taken from the socket's login, never from the message, so nobody can impersonate someone else. Everyone gets `presence` updates.
 - **Disconnects:**
   - Clean close or TCP reset → the `close` event removes **only that socket**.
-  - A phone that loses Wi-Fi sends nothing, so its connection still looks open. A **heartbeat** pings every socket every 10 s and terminates any that missed the previous ping: a vanished phone is detected within ~20 s.
+  - A phone that loses Wi-Fi sends nothing, so its connection still looks open. A **heartbeat** pings every socket every 5 s and terminates any that missed the previous ping: a vanished phone is detected within 5–10 s.
 - **Failures stay local:** all sends go through `safeSend()`, which skips closed sockets and catches errors, so one bad socket can't break a loop over the others. A malformed frame gets `error {bad_format}` instead of crashing the server.
 - **Reconnect:** the client logs in with `lastSeq` (its newest message); the server immediately sends every newer direct and group message (`synced: true`, oldest first), then `sync_done`.
 
