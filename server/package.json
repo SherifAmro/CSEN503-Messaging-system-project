@@ -11,7 +11,11 @@
     "test-client": "node test-client.js",
     "p4:memory": "node -e \"process.env.PERSIST='off'; require('./src/index.js')\"",
     "test:p4": "node --test test/person4.test.js",
-    "test:p2": "node --test test/person2.test.mjs"
+    "test:p2": "node --test test/person2.test.mjs",
+    "p2": "node p2-test-server.js",
+    "p2:json": "node -e \"process.env.PROTOCOL='json'; require('./p2-test-server.js')\"",
+    "p2:binary": "node -e \"process.env.PROTOCOL='binary'; require('./p2-test-server.js')\"",
+    "p2:lossy": "node -e \"process.env.DROP_RATE='0.3'; require('./p2-test-server.js')\""
   },
   "dependencies": {
     "ws": "^8.18.0"

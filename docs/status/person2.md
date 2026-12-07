@@ -1,6 +1,6 @@
 # Person 2 status: application-layer protocols
 
-Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, including Person 4's PRs #3 and #4; one `server/package.json` conflict resolved: Person 4's scripts kept as they are, plus my `test:p2`). Everything under Done is in `main` (PR #2), except the integration tests, which are on my branch until my next PR.
+Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2 and #5), except the `p2` scripts, which are on my branch until my next PR. When merging Person 4's PR #4, one `server/package.json` conflict was resolved: their scripts kept as they are, plus my `test:p2`.
 
 ## Done
 - `protocol/spec.js`: the shared message spec. 17 types, each with a 1-byte code and its fields in a fixed order. `VERSION = 1`
@@ -42,6 +42,7 @@ Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, includin
     - burst of 5 shown once each
     - message typed while the server was down showed ○, then was resent after the app reconnected, shown once, ✓✓
     - no app errors in the console
+- `p2` scripts in `server/package.json`, after Person 4's: `npm run p2` (both protocols), `p2:json` (A only), `p2:binary` (B only), `p2:lossy` (`DROP_RATE=0.3`). Each starts in the right mode (checked 2026-12-07)
 - `server/test/person2.test.mjs` + `npm run test:p2`: 11 integration tests using Person 3's real `connection.js` against `p2-test-server.js` (plus a small fake server inside the test for lost ACKs, restarts and dead connections). Works on Windows (no Linux-only signals). About 48 s:
   - each protocol: special characters + burst of 10 arrive unchanged, once each, in order
   - JSON phone ↔ binary phone
@@ -56,7 +57,7 @@ Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, includin
 - Fixed (reported by a teammate): `p2-test-server.js` crashed on `login` for an unknown username with no password (`undefined === undefined` let it "log in", then `users.get(...).token` threw). It now checks the user exists and the password is a string. The new test fails on the old code and passes on the fixed one. The real server is not affected
 
 ## In progress
-- Next: `p2`, `p2:json`, `p2:binary`, `p2:lossy` scripts in `server/package.json` (ready, after Person 4's scripts)
+- Next: `bench/protocol-bench.mjs` (my metric). Then I run it on my laptop
 
 ## Not started
 - `bench/protocol-bench.mjs`: my metric, Protocol A vs B (size, latency, CPU), run on my laptop
@@ -105,10 +106,11 @@ cd protocol && npm test          # 10 unit tests (Node 22.13+ for the whole proj
 cd server && npm install && npm start      # real server; then the client as in Person 3's status
 
 # my demo server (stop the real server first: both use port 3000). Open http://localhost:3000 or http://<laptop-ip>:3000
-cd server && node p2-test-server.js                                                  # both protocols
-cd server && node -e "process.env.PROTOCOL='json'; require('./p2-test-server.js')"    # Protocol A only
-cd server && node -e "process.env.PROTOCOL='binary'; require('./p2-test-server.js')"  # Protocol B only
-cd server && node -e "process.env.DROP_RATE='0.3'; require('./p2-test-server.js')"    # loses 30%: retry still delivers all
+cd server && npm run p2           # both protocols
+cd server && npm run p2:json      # Protocol A only
+cd server && npm run p2:binary    # Protocol B only
+cd server && npm run p2:lossy     # loses 30% of messages and some ACKs: retry still delivers all
+# Windows PowerShell: use npm.cmd instead of npm if scripts are blocked
 ```
 ```bash
 cd server && npm install && npm run test:p2   # 11 integration tests, about 48 s
