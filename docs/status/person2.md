@@ -58,20 +58,19 @@ Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2 and #5),
   - server restart → messages typed while it was down are sent after login, in order
   - heartbeat: no pong for 10 s → reconnect, one ping timer afterwards
   - 10/10 on 3 runs in a row, then 11/11 after the fix below (2026-12-07)
+- `docs/report/protocols.md`: my report section, in the team's `docs/report/` format: shared message model, Protocol A, Protocol B (with the 32-byte example), how they're chosen and compared, client reliability, and the metric with results. Every number and behaviour checked against the code and the benchmark output (2026-12-07). ~1200 words with 4 tables
+- `docs/person2-guide.md`: my study guide (files, how it works step by step, how to run, demo checklist, oral-defense answers), updated to what's actually in the repo
 - Fixed (reported by a teammate): `p2-test-server.js` crashed on `login` for an unknown username with no password (`undefined === undefined` let it "log in", then `users.get(...).token` threw). It now checks the user exists and the password is a string. The new test fails on the old code and passes on the fixed one. The real server is not affected
 
 ## In progress
-- Next: report section `docs/report/protocols.md` + `docs/person2-guide.md`. Then run the benchmark on my laptop and put those numbers in the report
+- Run `node bench/protocol-bench.mjs 200` on my laptop and replace the latency and CPU numbers in `docs/report/protocols.md` (they're from a cloud test machine; sizes are exact everywhere)
+- PR into `main` for the benchmark, report and guide
 
 ## Not started
-- `docs/protocol-spec.md` + `docs/person2-guide.md`: report section. To fix before committing:
-  - binary example is **32 bytes**
-  - use my own benchmark numbers
-  - `msgId` is any unique string (Person 3 uses `<username>-<ms>-<counter>-<random>`)
-  - Node **22.13+**
-  - the guide's Vite advice must keep Person 3's `fs.allow: ['.', '../protocol']`, not `'..'`
+- Nothing else from my part of the split
 
 ## Needs from others
+- **Everyone:** my report section is ~1200 words (Person 1's ~650). If the report runs over 3 pages, the notes at the bottom of `docs/report/protocols.md` say what to cut first
 - **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed and now in `main`, and tested in your React app. Have a look at the 2-line `App.jsx` change if you like
 - **Person 1 (Sherif):**
   - Nothing to test for me: I tested the React app with my retry on `main` (see Done). A try on real phones is still welcome
