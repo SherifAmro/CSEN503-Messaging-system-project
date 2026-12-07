@@ -1,6 +1,6 @@
 # Person 2 status: application-layer protocols
 
-Branch: `person2-protocols`. Everything listed under Done is in `main` (PR #2 merged on 2026-12-06, no conflicts). New work continues on this branch.
+Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, including Person 4's PR #3). Everything under Done is in `main` (PR #2), except the integration tests, which are on my branch until my next PR.
 
 ## Done
 - `protocol/spec.js`: the shared message spec. 17 types, each with a 1-byte code and its fields in a fixed order. `VERSION = 1`
@@ -42,13 +42,21 @@ Branch: `person2-protocols`. Everything listed under Done is in `main` (PR #2 me
     - burst of 5 shown once each
     - message typed while the server was down showed ○, then was resent after the app reconnected, shown once, ✓✓
     - no app errors in the console
+- `server/test/person2.test.mjs` + `npm run test:p2`: 10 integration tests using Person 3's real `connection.js` against `p2-test-server.js` (plus a small fake server inside the test for lost ACKs, restarts and dead connections). Works on Windows (no Linux-only signals). About 48 s:
+  - each protocol: special characters + burst of 10 arrive unchanged, once each, in order
+  - JSON phone ↔ binary phone
+  - each protocol: 30% of messages and some ACKs lost → no gaps, no repeats
+  - offline receiver gets 3 missed messages exactly once (`synced: true`, `sync_done`)
+  - `PROTOCOL=json`: a binary frame gets `error`, and the same socket still works
+  - lost ACK → resent after 3 s with the same `msgId`
+  - server restart → messages typed while it was down are sent after login, in order
+  - heartbeat: no pong for 10 s → reconnect, one ping timer afterwards
+  - 10/10 on 3 runs in a row (2026-12-07)
 
 ## In progress
-- Next: `server/test/person2.test.mjs` (integration tests)
+- Next: `p2`, `p2:json`, `p2:binary`, `p2:lossy` scripts in `server/package.json` (ready, after Person 4's scripts)
 
 ## Not started
-- Turn my 16 client checks into `server/test/person2.test.mjs`, so anyone can run them. My old integration tests used my dropped `connection.js`, so they need rewriting for Person 3's
-- `p2` scripts in `server/package.json` (`p2`, `p2:json`, `p2:binary`, `p2:lossy`, `test:p2`), after Person 4's `package.json` change is merged. Until then, use the commands in "How to run/test"
 - `bench/protocol-bench.mjs`: my metric, Protocol A vs B (size, latency, CPU), run on my laptop
 - `docs/protocol-spec.md` + `docs/person2-guide.md`: report section. To fix before committing:
   - binary example is **32 bytes**
@@ -62,7 +70,7 @@ Branch: `person2-protocols`. Everything listed under Done is in `main` (PR #2 me
 - **Person 1 (Sherif):**
   - Nothing to test for me: I tested the React app with my retry on `main` (see Done). A try on real phones is still welcome
   - Decide: keep your `server/src/send.js`, so the `PROTOCOL=json|binary` switch exists only in my test server, or call `wire.receive(ws, data, isBinary)` / `wire.send(ws, msg)` from `index.js` and `send.js`
-- **Person 4 (mhany17):** you also edit `server/package.json`. I'll add only my `p2*` scripts after yours are merged
+- **Person 4 (mhany17):** nothing. Your `package.json` is merged, and my scripts go after yours. FYI: `p4` and `test:p4` point to `p4-test-server.js` and `test/person4.test.js`, which aren't in `main` yet
 
 ## Others can use
 - `import { getCodec, detectProtocol, MESSAGE_TYPES, VERSION, PROTOCOLS } from 'protocol/index.js'`
@@ -100,7 +108,9 @@ cd server && node -e "process.env.PROTOCOL='json'; require('./p2-test-server.js'
 cd server && node -e "process.env.PROTOCOL='binary'; require('./p2-test-server.js')"  # Protocol B only
 cd server && node -e "process.env.DROP_RATE='0.3'; require('./p2-test-server.js')"    # loses 30%: retry still delivers all
 ```
-(The client retry checks become `npm run test:p2` with the integration-test commit.)
+```bash
+cd server && npm install && npm run test:p2   # 10 integration tests, about 48 s
+```
 
 ## Last updated
-2026-12-06
+2026-12-07

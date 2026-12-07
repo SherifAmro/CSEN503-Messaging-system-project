@@ -11,7 +11,8 @@
     "test-client": "node test-client.js",
     "p4": "node p4-test-server.js",
     "p4:memory": "node -e \"process.env.PERSIST='off'; require('./p4-test-server.js')\"",
-    "test:p4": "node --test test/person4.test.js"
+    "test:p4": "node --test test/person4.test.js",
+    "test:p2": "node --test test/person2.test.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"
