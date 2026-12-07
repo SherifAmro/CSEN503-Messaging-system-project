@@ -23,14 +23,22 @@ Branch: `main` (I work directly on `main`). Everyone's branches are merged in: P
 - **Report section draft:** `docs/report/server-networking.md` (~650 words incl. metric table): network/link layer (`0.0.0.0`, LAN IP, firewall, hotspot), transport (why WebSocket over TCP, one port, both protocols, ack + save once per `msgId`), server (online users, heartbeat, `safeSend`, reconnect sync), scalability metric with results. Notes at the bottom list what to re-check before submitting
 
 ## In progress
-- Nothing right now
+- Nothing right now. All 5 of my planned tasks are done and in `main`
 
 ## Not started
+- **Two decisions others asked me for:**
+  - Person 2: keep my `server/src/send.js` (current, tested with both protocols) or switch `index.js`/`send.js` to their `server/protocol/wire.js`. Leaning to keep `send.js`: it already does per-socket protocol detection, and `wire.js`'s `PROTOCOL` switch is only needed in their test server
+  - Person 4: heartbeat is 10 s, so a phone in airplane mode drops off after 10–20 s. Lower `HEARTBEAT_MS` in `server/src/index.js` to 5 s (5–10 s) if we want it faster in the demo
+- **Full demo rehearsal on real phones** (all 4 phones on a hotspot, laptop as server): log in, 1-to-1 and group chat in both protocols, airplane mode on/off for reconnect + missed messages, kill one phone's tab while others keep chatting, `/metrics` on the laptop screen. Check Windows Firewall (Private network) beforehand
+- **Clean the database before the demo:** stop the server and delete `server/data/` (removes bench and test accounts; everyone re-registers)
 - Optional: run the scalability script from a second laptop over Wi-Fi (`cd server`, then `node bench/scalability.js ws://<real server IP>:3000`) to include real network delay
+- **Oral defense prep:** re-read the parts of my files others changed: password/token login in `session.js` (Person 4), `/metrics` + `useStore` in `index.js` (Person 4), SQLite-backed `groups.js` (Person 4), `sendGroupsOnLogin` (Person 3)
 
 ## Needs from others
+- **Everyone:** agree a date for the full phone rehearsal
+- **Everyone:** the final report must be one `README.md` (3 pages max). Nobody has made it yet. Sections so far: protocols ~1220 words, mine ~700, group chat ~490, plus Person 4's (not in `docs/report/` yet). That is likely over 3 pages, so we need to pick an order and cut. Mine can shrink to about half a page
+- **Whoever proposed the shared `CLAUDE.md`** (tells each Claude to read all status files): not on any branch yet. Send it and I'll merge it into `main`
 - **Person 3:** nothing. Keep sending `lastSeq` in `login`; no separate `sync` needed
-- **Everyone:** decide where each report section goes in the final README/PDF. Mine is ~1 page and can be cut if we run over 3 pages
 
 ## Others can use
 - `hooks.useStore(store)`: store needs `saveMessage({ msgId, from, to, groupId, text, sentAt })` → `{ message, duplicate }` and `getMessagesSince(username, lastSeq)` → messages oldest first
@@ -46,7 +54,7 @@ cd server; npm install; npm start          # server on port 3000, prints the LAN
 node test-client.js alice                  # second terminal (JSON); password test1234
 node test-client.js bob binary             # third terminal (Protocol B)
 # in alice: "bob hi", "/group team bob", "#1 hello team"
-# stats: open http://localhost:3000/stats
+# stats: open http://localhost:3000/stats (JSON) or /metrics (Person 4's live page)
 node bench/scalability.js ws://localhost:3000 200 json     # my metric: run inside server/, server must be running
 node bench/scalability.js ws://localhost:3000 200 binary
 ```
