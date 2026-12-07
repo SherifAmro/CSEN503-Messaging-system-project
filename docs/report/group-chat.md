@@ -36,9 +36,12 @@ NOT PART OF THE REPORT. Before submitting, check:
 - Checked against the real server on 2026-12-06: membership check before
   ack, each member gets its own protocol (A/B mixed group), ✓✓ after all
   receipts, group members resent at login.
-- NOT true yet, waiting on Person 4: "saves it once per msgId" (step 2)
-  and offline sync (step 5). Re-check once their branch is merged, or
-  remove those parts.
-- If Person 4 stores groups in SQLite, add that to "Design decisions".
+- Checked on main on 2026-12-07 (Person 1's save-once + sync, RAM store):
+  a resent group_msg is acked again with the same seq and delivered once
+  (step 2); an offline member gets it on login with synced: true, then
+  sync_done (step 5).
+- Person 4's open branch puts messages and groups in SQLite. Once merged,
+  re-check step 5 with the database on, and add "groups saved in SQLite,
+  so they survive a server restart" to "Design decisions".
 - Where this goes in the final README is a team decision.
 -->
