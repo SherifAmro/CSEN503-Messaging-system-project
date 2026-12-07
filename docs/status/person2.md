@@ -42,6 +42,10 @@ Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2 and #5),
     - burst of 5 shown once each
     - message typed while the server was down showed ○, then was resent after the app reconnected, shown once, ✓✓
     - no app errors in the console
+- `bench/protocol-bench.mjs`: my metric, Protocol A vs B. Run from the repo root: `node bench/protocol-bench.mjs 200` (needs `cd server && npm install` first). Tables go to `bench/results/protocol-summary.md` (not committed)
+  - Size, exact for 9 typical messages: B saves 34% on a 100-char chat, 40–78% on ack / ping / presence, 7% on a 1000-char chat
+  - Latency, 200 chats per protocol after 20 warm-up, one at a time, one clock: mean 0.14–0.17 ms (A) vs 0.17–0.22 ms (B) on 3 runs (cloud test machine, Xeon 2.1 GHz, Linux, Node 22). My laptop's numbers will replace these in the report
+  - CPU, encode + decode of one 100-char chat: 1.2–2.2 µs (A) vs 3.2–4.6 µs (B)
 - `p2` scripts in `server/package.json`, after Person 4's: `npm run p2` (both protocols), `p2:json` (A only), `p2:binary` (B only), `p2:lossy` (`DROP_RATE=0.3`). Each starts in the right mode (checked 2026-12-07)
 - `server/test/person2.test.mjs` + `npm run test:p2`: 11 integration tests using Person 3's real `connection.js` against `p2-test-server.js` (plus a small fake server inside the test for lost ACKs, restarts and dead connections). Works on Windows (no Linux-only signals). About 48 s:
   - each protocol: special characters + burst of 10 arrive unchanged, once each, in order
@@ -57,10 +61,9 @@ Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2 and #5),
 - Fixed (reported by a teammate): `p2-test-server.js` crashed on `login` for an unknown username with no password (`undefined === undefined` let it "log in", then `users.get(...).token` threw). It now checks the user exists and the password is a string. The new test fails on the old code and passes on the fixed one. The real server is not affected
 
 ## In progress
-- Next: `bench/protocol-bench.mjs` (my metric). Then I run it on my laptop
+- Next: report section `docs/report/protocols.md` + `docs/person2-guide.md`. Then run the benchmark on my laptop and put those numbers in the report
 
 ## Not started
-- `bench/protocol-bench.mjs`: my metric, Protocol A vs B (size, latency, CPU), run on my laptop
 - `docs/protocol-spec.md` + `docs/person2-guide.md`: report section. To fix before committing:
   - binary example is **32 bytes**
   - use my own benchmark numbers
