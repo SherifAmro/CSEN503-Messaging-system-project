@@ -26,26 +26,26 @@
 ## Metric: scalability (Person 1)
 
 - **Method:** `server/bench/scalability.js` runs 1–4 clients **simultaneously**, each sending 200 messages (one per 10 ms) to the next client. Latency = receive − send time on **one clock** (all clients in one process), so no clock-sync error. Warm-up round not counted.
-- **Setup:** laptop (i9-13900H, Windows 11, Node 24), localhost.
+- **Setup:** laptop (i9-13900H, Windows 11, Node 24), localhost, the full server with the SQLite database on (each message written to disk before it is acked).
 
 | Clients | Messages | Lost | Avg JSON (ms) | 95th pct JSON (ms) | Avg binary (ms) |
 |---|---|---|---|---|---|
-| 1 | 200 | 0 | 0.43 | 0.64 | 0.39 |
-| 2 | 400 | 0 | 0.38 | 0.57 | 0.31 |
-| 3 | 600 | 0 | 0.31 | 0.49 | 0.30 |
-| 4 | 800 | 0 | 0.32 | 0.52 | 0.29 |
+| 1 | 200 | 0 | 2.20 | 2.49 | 1.35 |
+| 2 | 400 | 0 | 2.00 | 2.86 | 1.89 |
+| 3 | 600 | 0 | 2.01 | 3.36 | 2.24 |
+| 4 | 800 | 0 | 2.81 | 4.92 | 2.65 |
 
-- **Result:** latency stays flat (0.3–0.4 ms) from 1 to 4 clients with nothing lost; four phones are far below one event loop's capacity. One client is slightly slower because the idle CPU wakes up more slowly. Over Wi-Fi the network adds a few ms; the server's share stays under 1 ms.
+- **Result:** nothing lost at any load. Latency rises only slightly, from about 2 ms to 2.7 ms, at 4 clients (400 messages/s in total). The cost is the disk write per message, not the networking: with the database off, the same test gave a flat 0.3–0.4 ms. More clients means more writes queued on one disk, which is why the 95th percentile grows faster than the average. Four phones stay far below the server's limit.
 
 ---
 <!--
 NOT PART OF THE REPORT. Before submitting, check:
-- "The client resends unacked messages" is on Person 2's PR #2 (client retry),
-  not in main yet. Keep the sentence only once that PR is merged.
-- Messages are kept in RAM until Person 4's database is plugged in
-  (hooks.useStore). Once it is, add: "history survives a server restart".
+- Client retry (Person 2, PR #2) and the database (Person 4) are both merged,
+  so the "resends unacked messages" and sync sentences are true.
 - Optional: re-run the metric from a second laptop over Wi-Fi
-  (node bench/scalability.js ws://<server-ip>:3000) and add a note.
-- Numbers from docs/measurements/scalability-json.md / -binary.md (2026-12-06).
+  (cd server; node bench/scalability.js ws://<real server IP>:3000) and add a note.
+- Numbers from docs/measurements/scalability-json.md / -binary.md
+  (2026-12-07, database ON). The 0.3-0.4 ms comparison is the 2026-12-06 run
+  with messages in RAM only.
 - Where this goes in the final README is a team decision.
 -->
