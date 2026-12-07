@@ -43,13 +43,15 @@ function connect(username, latencies, sendTimes) {
     const ws = new WebSocket(URL);
     ws.on("error", reject);
     ws.on("open", () => {
+      // Every run uses new names, so each client registers a new account.
       // A large lastSeq means "I already have everything", so the server
       // does not resend old messages from earlier runs into our numbers.
-      ws.send(codec.encode({ type: "login", username, lastSeq: 1e12 }));
+      ws.send(codec.encode({ type: "register", username, password: "bench1234", lastSeq: 1e12 }));
     });
     ws.on("message", (raw) => {
       const msg = codec.decode(raw);
       if (msg.type === "auth_ok") resolve(ws);
+      if (msg.type === "auth_error") reject(new Error(`login failed for ${username}: ${msg.reason}`));
       if (msg.type === "chat" && sendTimes.has(msg.msgId)) {
         latencies.push(performance.now() - sendTimes.get(msg.msgId));
         sendTimes.delete(msg.msgId); // count each message once
@@ -60,7 +62,7 @@ function connect(username, latencies, sendTimes) {
 
 async function runRound(clientCount) {
   const runId = Date.now();
-  const names = Array.from({ length: clientCount }, (_, i) => `bench${runId}-${i}`);
+  const names = Array.from({ length: clientCount }, (_, i) => `bench${runId}_${i}`);
   const latencies = [];
   const sendTimes = new Map(); // msgId -> performance.now() when sent
 

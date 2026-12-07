@@ -1,6 +1,6 @@
 # Person 2 status: application-layer protocols
 
-Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, including Person 4's PR #3). Everything under Done is in `main` (PR #2), except the integration tests, which are on my branch until my next PR.
+Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, including Person 4's PRs #3 and #4; one `server/package.json` conflict resolved: Person 4's scripts kept as they are, plus my `test:p2`). Everything under Done is in `main` (PR #2), except the integration tests, which are on my branch until my next PR.
 
 ## Done
 - `protocol/spec.js`: the shared message spec. 17 types, each with a 1-byte code and its fields in a fixed order. `VERSION = 1`
@@ -72,7 +72,7 @@ Branch: `person2-protocols`, up to date with `main` (merged 2026-12-07, includin
 - **Person 1 (Sherif):**
   - Nothing to test for me: I tested the React app with my retry on `main` (see Done). A try on real phones is still welcome
   - Decide: keep your `server/src/send.js`, so the `PROTOCOL=json|binary` switch exists only in my test server, or call `wire.receive(ws, data, isBinary)` / `wire.send(ws, msg)` from `index.js` and `send.js`
-- **Person 4 (mhany17):** nothing. Your `package.json` is merged, and my scripts go after yours. FYI: `p4` and `test:p4` point to `p4-test-server.js` and `test/person4.test.js`, which aren't in `main` yet
+- **Person 4 (mhany17):** nothing. Your `package.json` is merged, and my scripts go after yours. FYI: `test:p4` points to `test/person4.test.js`, which isn't in `main` yet
 
 ## Others can use
 - `import { getCodec, detectProtocol, MESSAGE_TYPES, VERSION, PROTOCOLS } from 'protocol/index.js'`

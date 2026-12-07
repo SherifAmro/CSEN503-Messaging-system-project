@@ -5,29 +5,33 @@
  * and the client only chooses the display name. Two groups may share a
  * name ("Study group") without clashing, because their ids differ.
  *
- * Groups live in memory for now, so they disappear when the server restarts.
- * TODO (Person 4): load and save groups in the database so they persist.
+ * Groups are saved in SQLite (Person 4), in the `groups` and
+ * `group_members` tables, so they survive a server restart. The members
+ * table is also what offline sync uses to find a user's group messages.
  */
 
 const { safeSend } = require("./send");
-
-const groups = new Map(); // groupId (number) -> { id, name, members: Set<username> }
-let nextId = 1;
+const store = require("./database");
 
 function create(name, creator, members) {
   // The creator is always a member, even if they didn't list themselves.
-  // A Set also removes any name listed twice.
-  const group = { id: nextId++, name, members: new Set([creator, ...members]) };
-  groups.set(group.id, group);
-  return group;
+  // Only registered users can be members: a name with no account is skipped.
+  // (store.createGroup also removes any name listed twice.)
+  const real = members.filter((u) => u !== creator && store.getUser(u));
+  return get(store.createGroup(name, creator, real));
 }
 
+// { id, name, members: Set<username> }, or null if there is no such group.
 function get(groupId) {
-  return groups.get(groupId) || null;
+  const id = Number(groupId);
+  if (!Number.isInteger(id)) return null;
+  const row = store.getGroup(id);
+  if (!row) return null;
+  return { id: row.id, name: row.name, members: new Set(store.getGroupMembers(id)) };
 }
 
 function membersOf(groupId) {
-  const group = groups.get(groupId);
+  const group = get(groupId);
   return group ? group.members : new Set();
 }
 
@@ -37,7 +41,7 @@ function isMember(groupId, username) {
 
 // Every group this user belongs to (sent in auth_ok after login).
 function groupsOf(username) {
-  return [...groups.values()].filter((g) => g.members.has(username));
+  return store.getGroupsOfUser(username).map((row) => get(row.id));
 }
 
 /**
