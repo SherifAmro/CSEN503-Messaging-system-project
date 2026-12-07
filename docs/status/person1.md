@@ -4,7 +4,7 @@ Branch: `main` (I work directly on `main`). Everyone's branches are merged in: P
 
 ## Done
 - `server/src/index.js`: one HTTP + WebSocket server on `0.0.0.0:3000`; prints the laptop's LAN addresses (`http://<ip>:3000`). Decodes every frame with Person 2's codec (text frame = JSON, binary frame = Protocol B) and replies in the same protocol. Bad frames get `error {bad_format}`; the server never crashes
-- Disconnects: `close`/`error` clean up only that socket; ping/pong heartbeat every 10 s terminates phones that vanished without a close frame
+- Disconnects: `close`/`error` clean up only that socket; ping/pong heartbeat every 5 s terminates phones that vanished without a close frame, so they leave the connection count within 5–10 s (rubric: "within about 10 seconds"). Changed from 10 s on 2026-12-07 after Person 4's note
 - `server/src/clients.js`: online users → set of sockets (one user may have several devices)
 - `server/src/session.js`: `login`/`register` (password/token check by Person 4) → `auth_ok`, then the user's groups (Person 3's `sendGroupsOnLogin`), then missed messages, then `presence` (full list to the new user, one-user updates to everyone else; "offline" only when the last device leaves)
 - `server/src/router.js`: `chat`, `group_msg` (members only, everyone except the sender), `group_create` (server assigns a number id), `receipt` → `delivered`, `ping` → `pong`, `sync`. The sender is always the logged-in username, never the client's `from`
@@ -26,9 +26,7 @@ Branch: `main` (I work directly on `main`). Everyone's branches are merged in: P
 - Nothing right now. All 5 of my planned tasks are done and in `main`
 
 ## Not started
-- **Two decisions others asked me for:**
-  - Person 2: keep my `server/src/send.js` (current, tested with both protocols) or switch `index.js`/`send.js` to their `server/protocol/wire.js`. Leaning to keep `send.js`: it already does per-socket protocol detection, and `wire.js`'s `PROTOCOL` switch is only needed in their test server
-  - Person 4: heartbeat is 10 s, so a phone in airplane mode drops off after 10–20 s. Lower `HEARTBEAT_MS` in `server/src/index.js` to 5 s (5–10 s) if we want it faster in the demo
+- **Decision Person 2 asked for:** keep my `server/src/send.js` (current, tested with both protocols) or switch `index.js`/`send.js` to their `server/protocol/wire.js`. Leaning to keep `send.js`: it already does per-socket protocol detection, and `wire.js`'s `PROTOCOL` switch is only needed in their test server
 - **Full demo rehearsal on real phones** (all 4 phones on a hotspot, laptop as server): log in, 1-to-1 and group chat in both protocols, airplane mode on/off for reconnect + missed messages, kill one phone's tab while others keep chatting, `/metrics` on the laptop screen. Check Windows Firewall (Private network) beforehand
 - **Clean the database before the demo:** stop the server and delete `server/data/` (removes bench and test accounts; everyone re-registers)
 - Optional: run the scalability script from a second laptop over Wi-Fi (`cd server`, then `node bench/scalability.js ws://<real server IP>:3000`) to include real network delay
@@ -39,6 +37,7 @@ Branch: `main` (I work directly on `main`). Everyone's branches are merged in: P
 - **Everyone:** the final report must be one `README.md` (3 pages max). Nobody has made it yet. Sections so far: protocols ~1220 words, mine ~700, group chat ~490, plus Person 4's (not in `docs/report/` yet). That is likely over 3 pages, so we need to pick an order and cut. Mine can shrink to about half a page
 - **Whoever proposed the shared `CLAUDE.md`** (tells each Claude to read all status files): not on any branch yet. Send it and I'll merge it into `main`
 - **Person 3:** nothing. Keep sending `lastSeq` in `login`; no separate `sync` needed
+- **Person 2 / Person 4:** the server heartbeat is now **5 s** (was 10 s). Please update "server heartbeat every 10 s" in `docs/report/protocols.md` (line ~89) and "pings every 10 s" in `docs/person4-guide.md` (line ~107). The client's own heartbeat (ping every 5 s, no pong for 10 s) is separate and unchanged
 
 ## Others can use
 - `hooks.useStore(store)`: store needs `saveMessage({ msgId, from, to, groupId, text, sentAt })` → `{ message, duplicate }` and `getMessagesSince(username, lastSeq)` → messages oldest first
