@@ -153,6 +153,7 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`Failed: ${err.message} (is the server running at ${URL}?)`);
+  // A refused connection has an empty message; the reason is in err.code.
+  console.error(`Failed: ${err.message || err.code} (is the server running at ${URL}?)`);
   process.exit(1);
 });
