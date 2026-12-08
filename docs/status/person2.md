@@ -1,6 +1,6 @@
 # Person 2 status: application-layer protocols
 
-Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2 and #5), except the `p2` scripts, which are on my branch until my next PR. When merging Person 4's PR #4, one `server/package.json` conflict was resolved: their scripts kept as they are, plus my `test:p2`.
+Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2, #5 and #6). On 2026-12-08 all team tests pass on `main`: protocol 10/10, `test:p2` 11/11, `test:p4` 11/11.
 
 ## Done
 - `protocol/spec.js`: the shared message spec. 17 types, each with a 1-byte code and its fields in a fixed order. `VERSION = 1`
@@ -44,8 +44,9 @@ Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2 and #5),
     - no app errors in the console
 - `bench/protocol-bench.mjs`: my metric, Protocol A vs B. Run from the repo root: `node bench/protocol-bench.mjs 200` (needs `cd server && npm install` first). Tables go to `bench/results/protocol-summary.md` (not committed)
   - Size, exact for 9 typical messages: B saves 34% on a 100-char chat, 40–78% on ack / ping / presence, 7% on a 1000-char chat
-  - Latency, 200 chats per protocol after 20 warm-up, one at a time, one clock: mean 0.14–0.17 ms (A) vs 0.17–0.22 ms (B) on 3 runs (cloud test machine, Xeon 2.1 GHz, Linux, Node 22). My laptop's numbers will replace these in the report
-  - CPU, encode + decode of one 100-char chat: 1.2–2.2 µs (A) vs 3.2–4.6 µs (B)
+  - Latency, 200 chats per protocol after 20 warm-up, one at a time, one clock. My laptop (i5-10210U, Windows, Node 26): mean 0.34 ms (A) vs 0.33 ms (B). Cloud test machine, 3 runs: 0.14–0.17 vs 0.17–0.22 ms
+  - CPU, encode + decode of one 100-char chat. Laptop: 2.0 µs (A) vs 4.5 µs (B). Cloud: 1.2–2.2 vs 3.2–4.6 µs
+  - The report uses my laptop's numbers (2026-12-08)
 - `p2` scripts in `server/package.json`, after Person 4's: `npm run p2` (both protocols), `p2:json` (A only), `p2:binary` (B only), `p2:lossy` (`DROP_RATE=0.3`). Each starts in the right mode (checked 2026-12-07)
 - `server/test/person2.test.mjs` + `npm run test:p2`: 11 integration tests using Person 3's real `connection.js` against `p2-test-server.js` (plus a small fake server inside the test for lost ACKs, restarts and dead connections). Works on Windows (no Linux-only signals). About 48 s:
   - each protocol: special characters + burst of 10 arrive unchanged, once each, in order
@@ -63,8 +64,7 @@ Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2 and #5),
 - Fixed (reported by a teammate): `p2-test-server.js` crashed on `login` for an unknown username with no password (`undefined === undefined` let it "log in", then `users.get(...).token` threw). It now checks the user exists and the password is a string. The new test fails on the old code and passes on the fixed one. The real server is not affected
 
 ## In progress
-- Run `node bench/protocol-bench.mjs 200` on my laptop and replace the latency and CPU numbers in `docs/report/protocols.md` (they're from a cloud test machine; sizes are exact everywhere)
-- PR into `main` for the benchmark, report and guide
+- Nothing to build. Before the demo: a rehearsal on two real phones (one on A, one on B, Wi-Fi off/on, `npm run p2:lossy` + "Send 1…10"), and preparing the oral-defense answers in `docs/person2-guide.md` section 7
 
 ## Not started
 - Nothing else from my part of the split
@@ -119,4 +119,4 @@ cd server && npm install && npm run test:p2   # 11 integration tests, about 48 s
 ```
 
 ## Last updated
-2026-12-07
+2026-12-08

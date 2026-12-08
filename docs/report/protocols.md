@@ -69,22 +69,23 @@
 | ping | 33 | 12 | 64% |
 | presence, 4 users | 172 | 37 | 78% |
 
+Laptop: Intel Core i5-10210U (1.6 GHz), Windows, Node 26; server and both clients on the laptop.
+
 | | A: JSON | B: binary |
 |---|---|---|
-| Mean latency (localhost, 3 runs) | 0.14–0.17 ms | 0.17–0.22 ms |
-| Encode + decode CPU, 100-char chat | 1.2–2.2 µs | 3.2–4.6 µs |
+| Latency, mean (median / p95) | 0.34 ms (0.33 / 0.48) | 0.33 ms (0.29 / 0.57) |
+| Encode + decode CPU, 100-char chat | 2.0 µs | 4.5 µs |
 
 - **Result:** B is smaller because names, quotes and braces become positions and numbers become varints; the saving is largest for small control messages and shrinks for long texts. Latency is nearly equal and far below 1 ms: WebSocket and server work dominate (on Wi-Fi, 100 bytes take ~0.01 ms). JSON is faster on CPU (built into the engine; ours is plain JavaScript), but both take microseconds. **B saves bandwidth; A is simpler to debug and extend.**
 
 ---
 <!--
 NOT PART OF THE REPORT. Before submitting, check:
-- Latency and CPU numbers above are from a cloud test machine (Xeon 2.1 GHz, Linux, Node 22).
-  Replace them with my laptop's: from the repo root, `node bench/protocol-bench.mjs 200`
-  (after `cd server && npm install`), then copy from bench/results/protocol-summary.md and add the laptop model.
-  Size numbers are exact and the same on every machine.
+- Latency and CPU numbers are from my laptop (one run of `node bench/protocol-bench.mjs 200`, 2026-12-08).
+  On a cloud test machine (3 runs) they were 0.14–0.17 vs 0.17–0.22 ms and 1.2–2.2 vs 3.2–4.6 µs:
+  same conclusion. Size numbers are exact and the same on every machine.
 - Optional: one latency run with real phones over Wi-Fi, to show the network dominates both.
 - Length: ~1200 words with 4 tables (Person 1's section is ~650). If the report runs over 3 pages,
   cut first: the message-type table (keep a one-line list) and the A/B comparison table (the metric tables show the same).
-- Server-side detail (save once per msgId, server heartbeat every 10 s) is in Person 1's section, so this one only covers the phone side.
+- Server-side detail (save once per msgId, server heartbeat every 5 s) is in Person 1's section, so this one only covers the phone side.
 -->
