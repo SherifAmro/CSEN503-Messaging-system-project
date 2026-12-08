@@ -104,8 +104,9 @@ Follow one message through the system. Names in `code` are the real functions.
 - **Client (Person 3):** ignores any `msgId` it already shows.
 
 ### Step 5: Phone goes into airplane mode
-- Its socket just goes silent. Person 1's heartbeat pings every 10 s and
-  terminates sockets that didn't answer, so the count on `/metrics` drops.
+- Its socket just goes silent. Person 1's heartbeat pings every 5 s and
+  terminates sockets that didn't answer, so the phone leaves the count on
+  `/metrics` within 5–10 s (the rubric asks for about 10 s).
 - Messages sent to that user meanwhile are **already in the database**.
 
 ### Step 6: Coming back online (offline sync)
