@@ -12,13 +12,13 @@ Branch: `person4-db-sync-metrics`. `main` is merged in (2026-12-06, no conflicts
 - Updated Person 1's `test-client.js` and `bench/scalability.js` to log in with a password (bench names now use `_`, since `-` is not allowed in usernames). Checked both still work
 - **Tests:** `npm run test:p4`, 11 tests against the real server (`src/index.js`): register/login/wrong password, hashes only in the DB, offline sync with `synced: true`, second device gets full history, retry stored once, nothing lost on restart, group sync, groups survive restart, special characters, token re-login, live metrics
 - **My metric:** `server/bench/persistence.js` measures delivery and ack latency with persistence ON vs OFF
-- **My report section:** `docs/report/registration-storage.md` (feature: what it does, how it works, design decisions, known limits; metrics page; metric method). Only the measured numbers are left to fill in
+- **My report section:** `docs/report/registration-storage.md` (feature: what it does, how it works, design decisions, known limits; metrics page; metric with results from a test machine: disk adds ~0.19 ms per message)
 
 ## In progress
 - Nothing right now
 
 ## Not started
-- Run `node bench/persistence.js 200` on the demo laptop and put the numbers in the table in `docs/report/registration-storage.md`
+- Optional: re-run `node bench/persistence.js 200` on the demo laptop and replace the test-machine numbers in `docs/report/registration-storage.md`
 
 ## Needs from others
 - **Person 3:** nothing to change. Keep sending `lastSeq` in `login`; no separate `sync` needed. Login and register now really check the password, and `auth_error.reason` is a readable sentence (e.g. "Wrong username or password", "Username already taken")

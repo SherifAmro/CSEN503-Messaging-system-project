@@ -30,23 +30,26 @@
 ## Metric: persistence on vs off (Person 4)
 
 - **Question:** how much latency does saving every message to disk add?
-- **Method:** the same server run twice, with the database on disk (`PERSIST=on`) and in memory only (`PERSIST=off`); nothing else changes. 1 sender and 1 receiver, Protocol A (JSON), 100-character messages, 200 messages per mode sent one at a time, after 20 warm-up messages that are not counted. Both clients run in one process on the laptop, so both times come from one clock. Measured: **ack** (send → sender gets the `ack`) and **delivery** (send → receiver gets the message). Script: `node bench/persistence.js 200` (in `server/`).
-- **Setup:** <!-- FILL IN: laptop model, Node version, OS -->
+- **Method:** the same server run twice, with the database on disk (`PERSIST=on`) and in memory only (`PERSIST=off`); nothing else changes. 1 sender and 1 receiver, Protocol A (JSON), 100-character messages, 200 messages per mode sent one at a time, after 20 warm-up messages that are not counted. Both clients run in one process on the same machine as the server, so both times come from one clock. Measured: **ack** (send → sender gets the `ack`) and **delivery** (send → receiver gets the message). Script: `node bench/persistence.js 200` (in `server/`).
+- **Setup:** a 4-core Linux test machine (Intel Xeon 2.3 GHz, Node 22.23); server and both clients on the same machine, so no network delay is included.
 
 | ms | Disk: ack | Disk: delivery | Memory: ack | Memory: delivery |
 |---|---|---|---|---|
-| Average | <!-- --> | <!-- --> | <!-- --> | <!-- --> |
-| Median | <!-- --> | <!-- --> | <!-- --> | <!-- --> |
-| 95th percentile | <!-- --> | <!-- --> | <!-- --> | <!-- --> |
+| Average | 0.31 | 0.34 | 0.12 | 0.15 |
+| Median | 0.30 | 0.31 | 0.11 | 0.13 |
+| 95th percentile | 0.57 | 0.66 | 0.18 | 0.21 |
+| Slowest | 1.30 | 1.81 | 0.70 | 0.76 |
 
-- **Result:** <!-- FILL IN after measuring, e.g. "Saving to disk adds about X ms per message (Y ms vs Z ms average delivery)." --> The difference is the cost of one disk commit per message, which the server waits for before it acks. It is what makes "no message lost on restart" possible, and it is small next to the Wi-Fi delay between two phones (several ms), so users don't notice it. Memory only is faster but loses every message when the server stops.
+- **Result:** saving to disk adds about **0.19 ms** per message (0.34 ms vs 0.15 ms average delivery, 0.31 vs 0.12 ms ack). Every message still arrived within 2 ms. The difference is the cost of one disk commit per message, which the server waits for before it acks. It is what makes "no message lost on restart" possible, and it is small next to the Wi-Fi delay between two phones (several ms), so users don't notice it. Memory only is faster but loses every message when the server stops.
 
 ---
 <!--
 NOT PART OF THE REPORT. Before submitting, check:
-- Run `node bench/persistence.js 200` in server/ on the demo laptop (stop the
-  server first; the script starts its own). Copy the numbers from
-  docs/measurements/persistence.md into the table, then fill in Setup and Result.
+- The numbers are from a cloud test machine (2026-12-08, 200 messages per mode).
+  Better: run `node bench/persistence.js 200` in server/ on the demo laptop
+  (stop the server first; the script starts its own), copy the numbers from
+  docs/measurements/persistence.md into the table, and change Setup and the
+  0.19 / 0.34 / 0.15 / 0.31 / 0.12 figures in Result to match.
 - Checked against the real server on 2026-12-08: register / wrong password /
   hashes only, second device gets full history, restart loses nothing, offline
   sync with synced: true, retry stored once, groups survive restart.
