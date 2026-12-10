@@ -22,8 +22,10 @@ Branch: `main` (I work directly on `main`). Everyone's branches are merged in: P
 
 - **Report section draft:** `docs/report/server-networking.md` (~650 words incl. metric table): network/link layer (`0.0.0.0`, LAN IP, firewall, hotspot), transport (why WebSocket over TCP, one port, both protocols, ack + save once per `msgId`), server (online users, heartbeat, `safeSend`, reconnect sync), scalability metric with results. Notes at the bottom list what to re-check before submitting
 
+- **Final README and report (2026-12-07):** `README.md` (what it is, features, folder layout, how to run, testing, benchmarks, rebuilding the PDF, team). `docs/report.html` → `docs/report.pdf`: **2 pages**, A4, Calibri 11 pt, single-spaced, bullets. Metric 2 uses Person 2's laptop numbers (their choice, PR #9). It combines everyone's sections: system/network/transport, protocols A and B, no loss/no duplicates/sync, group chat, registration and persistence, metrics. It has 3 metrics: scalability (mine), Protocol A vs B (Person 2), persistence on vs off (Person 4). All benchmarks were re-run on the demo laptop; results are in `docs/measurements/`
+
 ## In progress
-- Nothing right now. All 5 of my planned tasks are done and in `main`
+- Nothing right now. All 5 of my planned tasks, the README and the report PDF are done
 
 ## Not started
 - **Decision Person 2 asked for:** keep my `server/src/send.js` (current, tested with both protocols) or switch `index.js`/`send.js` to their `server/protocol/wire.js`. Leaning to keep `send.js`: it already does per-socket protocol detection, and `wire.js`'s `PROTOCOL` switch is only needed in their test server
@@ -34,7 +36,8 @@ Branch: `main` (I work directly on `main`). Everyone's branches are merged in: P
 
 ## Needs from others
 - **Everyone:** agree a date for the full phone rehearsal
-- **Everyone:** the final report must be one `README.md` (3 pages max). Nobody has made it yet. Sections so far: protocols ~1220 words, mine ~700, group chat ~490, plus Person 4's (not in `docs/report/` yet). That is likely over 3 pages, so we need to pick an order and cut. Mine can shrink to about half a page
+- **Everyone:** read your part of `docs/report.pdf` and tell me what to fix (I shortened everyone's drafts to fit the page limit). Rebuild steps are in `README.md`
+- **Person 3 (optional):** group vs one-to-one latency numbers. The report already has 3 metrics, but page 3 has room for a short 4th
 - **Whoever proposed the shared `CLAUDE.md`** (tells each Claude to read all status files): not on any branch yet. Send it and I'll merge it into `main`
 - **Person 3:** nothing. Keep sending `lastSeq` in `login`; no separate `sync` needed
 - **Person 2 / Person 4:** the server heartbeat is now **5 s** (was 10 s). Please update "server heartbeat every 10 s" in `docs/report/protocols.md` (line ~89) and "pings every 10 s" in `docs/person4-guide.md` (line ~107). The client's own heartbeat (ping every 5 s, no pong for 10 s) is separate and unchanged
