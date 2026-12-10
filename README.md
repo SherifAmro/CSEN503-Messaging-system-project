@@ -17,12 +17,12 @@ A real-time chat app for a phone-sized web browser. One laptop runs the Node.js 
 
 | Folder | What it is | Owner |
 |---|---|---|
-| `server/src/` | WebSocket + HTTP server: connections, heartbeat, login/presence, routing, groups, stats | Person 1 (server core) |
-| `protocol/` | Shared message spec, Protocol A (`json.js`) and Protocol B (`binary.js`), used by server and client | Person 2 (protocols) |
-| `client/` | React + Vite mobile web app: login, chat list, chat logs, groups | Person 3 (client, group chat) |
-| `server/db/`, `server/auth/`, `server/metrics/` | SQLite store, accounts and passwords, live metrics page | Person 4 (database, sync, metrics) |
-| `server/test/`, `protocol/test/` | Automated tests | Persons 2 and 4 |
-| `server/bench/`, `bench/` | Performance measurements (scalability, persistence, protocol A vs B) | Persons 1, 4, 2 |
+| `server/src/` | WebSocket + HTTP server: connections, heartbeat, login/presence, routing, groups, stats | Sherif (server core) |
+| `protocol/` | Shared message spec, Protocol A (`json.js`) and Protocol B (`binary.js`), used by server and client | Galal (protocols) |
+| `client/` | React + Vite mobile web app: login, chat list, chat logs, groups | Marwan (client, group chat) |
+| `server/db/`, `server/auth/`, `server/metrics/` | SQLite store, accounts and passwords, live metrics page | Mohamed (database, sync, metrics) |
+| `server/test/`, `protocol/test/` | Automated tests | Galal and Mohamed |
+| `server/bench/`, `bench/` | Performance measurements (scalability, persistence, protocol A vs B) | Sherif, Mohamed, Galal |
 | `docs/` | Report, measurement results, each member's status and guide | Everyone |
 
 ## How to run
@@ -86,9 +86,9 @@ Run it from the repo root.
 
 ## Team
 
-| Person | Part |
+| Member | Part |
 |---|---|
-| Person 1 (SherifAmro) | Server core and networking |
-| Person 2 (galalhanyy) | Application-layer protocols |
-| Person 3 (marwanelquesny) | React client and group chat |
-| Person 4 (mhany17) | Database, registration, offline sync and metrics |
+| Sherif (SherifAmro) | Server core and networking |
+| Galal (galalhanyy) | Application-layer protocols |
+| Marwan (marwanelquesny) | React client and group chat |
+| Mohamed (mhany17) | Database, registration, offline sync and metrics |
