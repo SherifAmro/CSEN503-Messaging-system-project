@@ -17,7 +17,8 @@ Branch: `person3-client`. PR #1 merged into `main` on 2026-12-06; the branch is 
 - Group chat UI: create a group with a name + members, send to the group, sender names on bubbles
 - `server/src/groups.js`: added `sendGroupsOnLogin(username, socket)` (Person 1's TODO) and the call in `session.js` after `auth_ok`
 - Benchmark screen for my metric (chat list → "Benchmark"): N messages to a person and N to a group, alternating, one at a time; timed on the sender's clock until every recipient's `delivered` is back; avg / median / 95th pct / min / max / server-ack / lost; CSV download. Logic in `client/src/bench/runBenchmark.js`
-- Report section draft: `docs/report/group-chat.md` (feature done; metric method done; results to fill in)
+- Report section: `docs/report/group-chat.md`, feature + metric with results
+- **Metric measured** (2026-12-11, like the others: server + 3 React tabs on one laptop, database on, Protocol A, 200 + 200 messages, 2 runs): one-to-one median 2.5 ms, group of 3 median 3.0 ms, p95 3.3 vs 4.1 ms, server ack ~1.8 ms for both, 0 lost
 - **Checked against the real server on `main`** (3 browser tabs, 2 on Protocol A, 1 on B): presence, group create, group message across protocols incl. Arabic, `✓✓` after all receipts, group + members back after re-login, benchmark 20/20 delivered. No server or console errors.
 - **Checked on a real phone** (2026-12-06, phone over Wi-Fi at `http://<laptop-ip>:3000` + 2 laptop tabs, both protocols): layout with keyboard open, notch/home bar, tap sizes, no zoom on input, rotation; live 1-to-1 and group chat incl. emoji + Arabic, ✓ / ✓✓; auto-reconnect after lock and Wi-Fi off/on with other users unaffected; benchmark 10 messages, 0 lost. All passed. (Done before offline sync was in `main`; see below.)
 - Removed my dev mock server: the real server now covers everything it did
@@ -27,13 +28,12 @@ Branch: `person3-client`. PR #1 merged into `main` on 2026-12-06; the branch is 
 - Nothing right now
 
 ## Not started
-- Real latency measurements on real phones with the Benchmark screen
-- Metric results in the report (table + conclusion in `docs/report/group-chat.md`)
+- Optional: repeat the latency metric on real phones over Wi-Fi
 
 ## Needs from others
 - **Person 1, 2:** nothing.
-- **Person 4:** nothing to do for me. When your open branch (SQLite store, groups in SQLite, password check) is merged, I'll re-test the app against it: login with password, groups after a server restart, group messages in offline sync.
-- **Everyone:** a date when the full system runs on our phones, so I can take the latency measurements
+- **Person 4:** nothing. Re-tested after your merge (2026-12-11): password login, groups and missed group messages survive a restart.
+- **Person 1:** the combined report (`docs/report.html`) has no metric for me yet; my group vs one-to-one latency results are in `docs/report/group-chat.md`
 - **Everyone:** decide where each person's report section goes in the final README/PDF (mine is ~2/3 page incl. the metric table)
 
 ## Others can use
@@ -52,4 +52,4 @@ cd client && npm run build                # makes client/dist, which the server 
 ```
 
 ## Last updated
-2026-12-07 (up to date with main after PR #1-#3; save-once + group offline sync checked)
+2026-12-11 (merged main incl. Person 4's database; re-tested; latency metric measured)

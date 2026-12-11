@@ -18,21 +18,27 @@
 ## Metric: group chat vs one-to-one latency (Person 3)
 
 - **Method:** the app's Benchmark screen sends N messages to one person and N to a group of 3, alternating and one at a time. Each is timed **on the sender's phone only**, from send until every recipient's receipt is back (phone clocks aren't in sync, so times from two phones are never subtracted). Group = until the **last** member answers. No receipt within 5 s = lost.
-- **Setup:** <!-- FILL IN: N, protocol, phones, distance to router -->
+- **Setup:** like the other metrics, server and clients on one laptop (Apple M4, macOS, Node 24), so no Wi-Fi delay: the real server with the database on, 3 users in 3 browser tabs running the React app, Protocol A, 200 messages per chat, 2 runs (run 1 below; run 2 within 0.3 ms).
 
 | ms | One-to-one | Group of 3 |
 |---|---|---|
-| Average | <!-- --> | <!-- --> |
-| Median | <!-- --> | <!-- --> |
-| 95th percentile | <!-- --> | <!-- --> |
-| Lost / sent | <!-- --> | <!-- --> |
+| Average | 2.4 | 2.9 |
+| Median | 2.5 | 3.0 |
+| 95th percentile | 3.3 | 4.1 |
+| Server ack (average) | 1.8 | 1.7 |
+| Lost / sent | 0 / 200 | 0 / 200 |
 
-- **Result:** <!-- FILL IN after measuring. Expected: group slower, because the server sends 2 copies instead of 1 and must wait for the slower of the 2 phones. Say whether the numbers confirm it and by how much. -->
+- **Result:** as expected, the group is slower, but only by about 0.5 ms (median +20%, p95 +25%). The server ack is the same for both (~1.8 ms), because a group message is saved to disk **once** whatever the group size; the extra time is the second copy and waiting for the slower of the 2 receipts. Nothing was lost. Over Wi-Fi each phone adds its own delay, so the gap should grow with group size, since the group waits for the slowest phone.
 
 ---
 <!--
 NOT PART OF THE REPORT. Before submitting, check:
-- Fill in Setup, the table and Result from the Benchmark CSV.
+- Measured 2026-12-11 on Marwan's laptop (localhost, like Sherif's and
+  Mohamed's metrics). Run 2: 1-to-1 avg 2.7 / median 2.5 / p95 3.0;
+  group avg 3.1 / median 3.0 / p95 3.7; ack 2.1 / 2.0; 0 lost. Optional:
+  repeat on real phones over Wi-Fi and add a column.
+- The combined report (docs/report.html, Sherif) has no Marwan metric yet:
+  this section's metric needs to go in there (2 of 3 pages used).
 - Checked against the real server on 2026-12-06: membership check before
   ack, each member gets its own protocol (A/B mixed group), ✓✓ after all
   receipts, group members resent at login.
@@ -40,8 +46,8 @@ NOT PART OF THE REPORT. Before submitting, check:
   a resent group_msg is acked again with the same seq and delivered once
   (step 2); an offline member gets it on login with synced: true, then
   sync_done (step 5).
-- Person 4's open branch puts messages and groups in SQLite. Once merged,
-  re-check step 5 with the database on, and add "groups saved in SQLite,
-  so they survive a server restart" to "Design decisions".
+- Re-checked 2026-12-11 after Person 4's merge, database on: password
+  login, group + members and the missed group message all survive a
+  server restart. (The combined report already says groups live in SQLite.)
 - Where this goes in the final README is a team decision.
 -->
