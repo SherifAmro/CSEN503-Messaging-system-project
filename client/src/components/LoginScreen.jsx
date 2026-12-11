@@ -22,7 +22,9 @@ export default function LoginScreen({ onSubmit, error, busy, connStatus }) {
   return (
     <div className="app login">
       <form className="login-card" onSubmit={submit}>
+        <div className="cable" aria-hidden="true" />
         <h1>CSEN503 Chat</h1>
+        <p className="login-sub">Messages over your local Wi-Fi, through one laptop.</p>
 
         <div className="segmented" role="tablist" aria-label="Log in or register">
           <button type="button" role="tab" aria-selected={mode === 'login'} onClick={() => setMode('login')}>

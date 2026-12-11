@@ -19,11 +19,11 @@ export default function MessageBubble({ message, mine, showSender, receiptsNeede
 
 function Status({ message, needed }) {
   const got = message.deliveredTo.length;
-  if (message.status === 'pending') return <span className="status" title="Sending">○</span>;
+  if (message.status === 'pending') return <span className="status pending" title="Sending">○</span>;
   if (message.status === 'delivered') return <span className="status done" title="Delivered">✓✓</span>;
   // Sent; in a group, show how many members have it so far.
   return (
-    <span className="status" title="Sent">
+    <span className="status sent" title="Sent">
       ✓{needed > 1 && got > 0 ? ` ${got}/${needed}` : ''}
     </span>
   );

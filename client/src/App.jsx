@@ -175,62 +175,70 @@ export default function App() {
     <div className="banner" role="status">Connection lost, reconnecting…</div>
   );
 
+  // The right-hand pane: a chat, the benchmark, or nothing yet.
+  // On a phone only one of list / pane is shown at a time (CSS); on a
+  // laptop the list stays on the left and the pane fills the rest.
+  let pane = null;
   if (activeConv) {
     const isGroup = activeConv.startsWith('g:');
     const id = activeConv.slice(2);
     const group = isGroup ? state.groups[id] : null;
     const user = isGroup ? null : state.users.find((u) => u.username === id);
-    return (
-      <div className="app">
-        {offlineBanner}
-        <ChatWindow
-          me={state.me}
-          isGroup={isGroup}
-          title={isGroup ? group?.name || 'Group' : id}
-          subtitle={
-            isGroup
-              ? (group?.members || []).join(', ')
-              : user?.online ? 'online' : 'offline'
-          }
-          messages={state.chats[activeConv] || []}
-          receiptsNeeded={receiptsNeeded(state, activeConv)}
-          onSend={(text) => sendMessage(activeConv, text)}
-          onBack={() => setActiveConv(null)}
-        />
-      </div>
+    pane = (
+      <ChatWindow
+        key={activeConv}
+        me={state.me}
+        isGroup={isGroup}
+        title={isGroup ? group?.name || 'Group' : id}
+        subtitle={
+          isGroup
+            ? (group?.members || []).join(', ')
+            : user?.online ? 'online' : 'offline'
+        }
+        messages={state.chats[activeConv] || []}
+        receiptsNeeded={receiptsNeeded(state, activeConv)}
+        onSend={(text) => sendMessage(activeConv, text)}
+        onBack={() => setActiveConv(null)}
+      />
     );
-  }
-
-  if (showBench) {
-    return (
-      <div className="app">
-        {offlineBanner}
-        <BenchmarkScreen
-          users={others}
-          groups={Object.values(state.groups)}
-          protocol={credsRef.current?.protocol}
-          send={sendMessage}
-          subscribe={subscribeToReceipts}
-          onBack={() => setShowBench(false)}
-        />
-      </div>
+  } else if (showBench) {
+    pane = (
+      <BenchmarkScreen
+        users={others}
+        groups={Object.values(state.groups)}
+        protocol={credsRef.current?.protocol}
+        send={sendMessage}
+        subscribe={subscribeToReceipts}
+        onBack={() => setShowBench(false)}
+      />
     );
   }
 
   return (
-    <div className="app">
+    <div className={`app shell ${pane ? 'has-pane' : ''}`}>
       {offlineBanner}
-      <ChatList
-        me={state.me}
-        protocol={credsRef.current?.protocol}
-        users={others}
-        groups={Object.values(state.groups)}
-        chats={state.chats}
-        onOpen={setActiveConv}
-        onNewGroup={() => setShowNewGroup(true)}
-        onBenchmark={() => setShowBench(true)}
-        onLogout={logout}
-      />
+      <aside className="sidebar">
+        <ChatList
+          me={state.me}
+          protocol={credsRef.current?.protocol}
+          users={others}
+          groups={Object.values(state.groups)}
+          chats={state.chats}
+          activeConv={activeConv}
+          benchOpen={showBench && !activeConv}
+          onOpen={(key) => { setShowBench(false); setActiveConv(key); }}
+          onNewGroup={() => setShowNewGroup(true)}
+          onBenchmark={() => { setActiveConv(null); setShowBench(true); }}
+          onLogout={logout}
+        />
+      </aside>
+      <section className="pane">
+        {pane || (
+          <div className="pane-empty">
+            <p>Pick a chat on the left to start messaging.</p>
+          </div>
+        )}
+      </section>
       {showNewGroup && (
         <NewGroupDialog
           users={others}
