@@ -17,7 +17,10 @@
   code { font-family: Consolas, monospace; font-size: 11pt; }
   table { border-collapse: collapse; margin: 2pt 0 3pt; font-size: 11pt; }
   th, td { border: 1px solid #999; padding: 0 4pt; text-align: left; }
-  th { background: #e8e8e8; }
+  th { background: #e8e8e8; white-space: nowrap; }
+  td { white-space: nowrap; }
+  /* keep a metric's heading, method and table on the same page */
+  .metric { break-inside: avoid; }
   .num td:not(:first-child) { text-align: right; }
   .two { display: flex; gap: 10pt; align-items: flex-start; }
 </style>
@@ -145,6 +148,26 @@
 <ul style="margin-top:2pt">
   <li><b>Result:</b> persistence adds about 3.6 ms per message, because the server waits until the message is on disk before acking and forwarding it. That wait is what guarantees no accepted message is lost on a restart. It is small next to Wi-Fi delay between phones (several ms), so users don't notice it.</li>
 </ul>
+</div>
+
+<div class="metric">
+<h3>Metric 4: group chat vs one-to-one latency, compares feature 1 (Marwan)</h3>
+<ul>
+  <li><b>Method</b> (the app's Benchmark screen): 200 messages to one person and 200 to a group of 3, alternating, one at a time. Each is timed <b>on the sender's phone only</b>, from send until every recipient's receipt is back (phone clocks are never subtracted); a group waits for its <b>last</b> member. No receipt within 5 s = lost. Setup: Marwan's laptop (Apple M4, macOS, Node 24), real server with the database on, 3 users in 3 browser tabs, Protocol A, 2 runs (run 1 shown; run 2 within 0.3 ms).</li>
+</ul>
+<div class="two">
+<table class="num">
+  <tr><th>ms</th><th>One-to-one</th><th>Group of 3</th></tr>
+  <tr><td>Average</td><td>2.4</td><td>2.9</td></tr>
+  <tr><td>Median</td><td>2.5</td><td>3.0</td></tr>
+  <tr><td>p95</td><td>3.3</td><td>4.1</td></tr>
+  <tr><td>Server ack (avg)</td><td>1.8</td><td>1.7</td></tr>
+  <tr><td>Lost / sent</td><td>0 / 200</td><td>0 / 200</td></tr>
+</table>
+<ul style="margin-top:2pt">
+  <li><b>Result:</b> the group is only ~0.5 ms slower (median +20%, p95 +25%). The ack is the same for both because a group message is saved to disk <b>once</b>, whatever the group size; the extra time is the second copy and waiting for the slower of the 2 receipts. Nothing lost. Over Wi-Fi the gap should grow with group size, since the group waits for its slowest phone.</li>
+</ul>
+</div>
 </div>
 
 </body>

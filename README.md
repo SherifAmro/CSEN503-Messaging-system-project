@@ -2,7 +2,7 @@
 
 A real-time chat app for a phone-sized web browser. One laptop runs the Node.js server; every phone on the same Wi-Fi (or phone hotspot) opens the React web app and chats through it over WebSockets.
 
-**Report (PDF, 2 pages):** [`docs/report.pdf`](docs/report.pdf) · source: [`docs/report.html`](docs/report.html) (rebuild steps at the end of this file)
+**Report (PDF, 3 pages):** [`docs/report.pdf`](docs/report.pdf) · source: [`docs/report.html`](docs/report.html) (rebuild steps at the end of this file)
 
 ## Features
 
