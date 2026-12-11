@@ -1,6 +1,6 @@
 # Person 2 status: application-layer protocols
 
-Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no conflicts). The first 3 commits (spec, Protocol A, Protocol B) are in `main`. The unit tests, `wire.js`, and the client retry + heartbeat are on my branch only, waiting for a PR.
+Branch: `person2-protocols`. Everything under Done is in `main` (PRs #2, #5 and #6). On 2026-12-08 all team tests pass on `main`: protocol 10/10, `test:p2` 11/11, `test:p4` 11/11.
 
 ## Done
 - `protocol/spec.js`: the shared message spec. 17 types, each with a 1-byte code and its fields in a fixed order. `VERSION = 1`
@@ -37,27 +37,45 @@ Branch: `person2-protocols`, up to date with `main` as of 2026-12-06 (merged, no
     - all 11 messages show "delivered"
     - protocol switch keeps working
     - no console errors
+  - **Person 3's React app with my retry, on `main` after PR #2** (built with esbuild in a scratch copy, real server, phone-sized headless Chromium), alice on Protocol A + bob on B:
+    - chat both ways, text unchanged, ✓✓ delivered
+    - burst of 5 shown once each
+    - message typed while the server was down showed ○, then was resent after the app reconnected, shown once, ✓✓
+    - no app errors in the console
+- `bench/protocol-bench.mjs`: my metric, Protocol A vs B. Run from the repo root: `node bench/protocol-bench.mjs 200` (needs `cd server && npm install` first). Tables go to `bench/results/protocol-summary.md` (not committed)
+  - Size, exact for 9 typical messages: B saves 34% on a 100-char chat, 40–78% on ack / ping / presence, 7% on a 1000-char chat
+  - Latency, 200 chats per protocol after 20 warm-up, one at a time, one clock. My laptop (i5-10210U, Windows, Node 26): mean 0.34 ms (A) vs 0.33 ms (B). Cloud test machine, 3 runs: 0.14–0.17 vs 0.17–0.22 ms
+  - CPU, encode + decode of one 100-char chat. Laptop: 2.0 µs (A) vs 4.5 µs (B). Cloud: 1.2–2.2 vs 3.2–4.6 µs
+  - The report uses my laptop's numbers (2026-12-08)
+- `p2` scripts in `server/package.json`, after Person 4's: `npm run p2` (both protocols), `p2:json` (A only), `p2:binary` (B only), `p2:lossy` (`DROP_RATE=0.3`). Each starts in the right mode (checked 2026-12-07)
+- `server/test/person2.test.mjs` + `npm run test:p2`: 11 integration tests using Person 3's real `connection.js` against `p2-test-server.js` (plus a small fake server inside the test for lost ACKs, restarts and dead connections). Works on Windows (no Linux-only signals). About 48 s:
+  - each protocol: special characters + burst of 10 arrive unchanged, once each, in order
+  - JSON phone ↔ binary phone
+  - each protocol: 30% of messages and some ACKs lost → no gaps, no repeats
+  - offline receiver gets 3 missed messages exactly once (`synced: true`, `sync_done`)
+  - `PROTOCOL=json`: a binary frame gets `error`, and the same socket still works
+  - login for an unknown user with no password → `auth_error`, and the server keeps running
+  - lost ACK → resent after 3 s with the same `msgId`
+  - server restart → messages typed while it was down are sent after login, in order
+  - heartbeat: no pong for 10 s → reconnect, one ping timer afterwards
+  - 10/10 on 3 runs in a row, then 11/11 after the fix below (2026-12-07)
+- `docs/report/protocols.md`: my report section, in the team's `docs/report/` format: shared message model, Protocol A, Protocol B (with the 32-byte example), how they're chosen and compared, client reliability, and the metric with results. Every number and behaviour checked against the code and the benchmark output (2026-12-07). ~1200 words with 4 tables
+- `docs/person2-guide.md`: my study guide (files, how it works step by step, how to run, demo checklist, oral-defense answers), updated to what's actually in the repo
+- Fixed (reported by a teammate): `p2-test-server.js` crashed on `login` for an unknown username with no password (`undefined === undefined` let it "log in", then `users.get(...).token` threw). It now checks the user exists and the password is a string. The new test fails on the old code and passes on the fixed one. The real server is not affected
 
 ## In progress
-- PR #2 into `main` is open (unit tests, `wire.js`, client retry + heartbeat, test server + page, this file). Waiting for Sherif to build the React app, test two tabs and merge, and for Marwan to check the `App.jsx` change
+- Nothing to build. Before the demo: a rehearsal on two real phones (one on A, one on B, Wi-Fi off/on, `npm run p2:lossy` + "Send 1…10"), and preparing the oral-defense answers in `docs/person2-guide.md` section 7
 
 ## Not started
-- Turn my 16 client checks into `server/test/person2.test.mjs`, so anyone can run them. My old integration tests used my dropped `connection.js`, so they need rewriting for Person 3's
-- `p2` scripts in `server/package.json` (`p2`, `p2:json`, `p2:binary`, `p2:lossy`, `test:p2`), after Person 4's `package.json` change is merged. Until then, use the commands in "How to run/test"
-- `bench/protocol-bench.mjs`: my metric, Protocol A vs B (size, latency, CPU), run on my laptop
-- `docs/protocol-spec.md` + `docs/person2-guide.md`: report section. To fix before committing:
-  - binary example is **32 bytes**
-  - use my own benchmark numbers
-  - `msgId` is any unique string (Person 3 uses `<username>-<ms>-<counter>-<random>`)
-  - Node **22.13+**
-  - the guide's Vite advice must keep Person 3's `fs.allow: ['.', '../protocol']`, not `'..'`
+- Nothing else from my part of the split
 
 ## Needs from others
-- **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed. Please check the `App.jsx` change (2 lines) when the PR is open
+- **Everyone:** my report section is ~1200 words (Person 1's ~650). If the report runs over 3 pages, the notes at the bottom of `docs/report/protocols.md` say what to cut first
+- **Person 3 (Marwan):** nothing. Retry + heartbeat are done as agreed and now in `main`, and tested in your React app. Have a look at the 2-line `App.jsx` change if you like
 - **Person 1 (Sherif):**
-  - Please merge my branch through my PR on GitHub, not by merging it directly
+  - Nothing to test for me: I tested the React app with my retry on `main` (see Done). A try on real phones is still welcome
   - Decide: keep your `server/src/send.js`, so the `PROTOCOL=json|binary` switch exists only in my test server, or call `wire.receive(ws, data, isBinary)` / `wire.send(ws, msg)` from `index.js` and `send.js`
-- **Person 4 (mhany17):** you also edit `server/package.json`. I'll add only my `p2*` scripts after yours are merged
+- **Person 4 (mhany17):** nothing. Your `package.json` is merged, and my scripts go after yours. FYI: `test:p4` points to `test/person4.test.js`, which isn't in `main` yet
 
 ## Others can use
 - `import { getCodec, detectProtocol, MESSAGE_TYPES, VERSION, PROTOCOLS } from 'protocol/index.js'`
@@ -90,12 +108,15 @@ cd protocol && npm test          # 10 unit tests (Node 22.13+ for the whole proj
 cd server && npm install && npm start      # real server; then the client as in Person 3's status
 
 # my demo server (stop the real server first: both use port 3000). Open http://localhost:3000 or http://<laptop-ip>:3000
-cd server && node p2-test-server.js                                                  # both protocols
-cd server && node -e "process.env.PROTOCOL='json'; require('./p2-test-server.js')"    # Protocol A only
-cd server && node -e "process.env.PROTOCOL='binary'; require('./p2-test-server.js')"  # Protocol B only
-cd server && node -e "process.env.DROP_RATE='0.3'; require('./p2-test-server.js')"    # loses 30%: retry still delivers all
+cd server && npm run p2           # both protocols
+cd server && npm run p2:json      # Protocol A only
+cd server && npm run p2:binary    # Protocol B only
+cd server && npm run p2:lossy     # loses 30% of messages and some ACKs: retry still delivers all
+# Windows PowerShell: use npm.cmd instead of npm if scripts are blocked
 ```
-(The client retry checks become `npm run test:p2` with the integration-test commit.)
+```bash
+cd server && npm install && npm run test:p2   # 11 integration tests, about 48 s
+```
 
 ## Last updated
-2026-12-06
+2026-12-08

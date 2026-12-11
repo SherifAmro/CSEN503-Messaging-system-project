@@ -104,11 +104,19 @@ function createStore(options = {}) {
     },
 
     // ---------- groups (tables owned by Person 4, used by Person 3) ----------
+    // One transaction: the group and ALL its members are saved, or nothing is.
     createGroup(name, createdBy, members) {
-      const { lastInsertRowid } = q.insertGroup.run(name, createdBy, Date.now());
-      const groupId = Number(lastInsertRowid);
-      for (const u of new Set([createdBy, ...members])) q.addMember.run(groupId, u);
-      return groupId;
+      db.exec('BEGIN');
+      try {
+        const { lastInsertRowid } = q.insertGroup.run(name, createdBy, Date.now());
+        const groupId = Number(lastInsertRowid);
+        for (const u of new Set([createdBy, ...members])) q.addMember.run(groupId, u);
+        db.exec('COMMIT');
+        return groupId;
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
     },
     addGroupMember(groupId, username) {
       q.addMember.run(groupId, username);
@@ -136,9 +144,13 @@ function createStore(options = {}) {
       return { message: rowToMessage(q.getByMsgId.get(msgId)), duplicate };
     },
 
-    /** All messages for `username` with seq > lastSeq, oldest first. */
-    getMessagesSince(username, lastSeq = 0, limit = 1000) {
-      return q.since.all(lastSeq, username, username, username, limit).map(rowToMessage);
+    /**
+     * All messages for `username` with seq > lastSeq, oldest first.
+     * Person 1's hooks.js calls this after login and on `sync`, without a
+     * limit, so by default it returns EVERYTHING (-1 = no limit in SQLite).
+     */
+    getMessagesSince(username, lastSeq = 0, limit = -1) {
+      return q.since.all(Number(lastSeq) || 0, username, username, username, limit).map(rowToMessage);
     },
 
     close() {

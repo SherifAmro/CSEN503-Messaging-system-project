@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSEN 503 Real-Time Messaging System: Report</title>
+<style>
+  /* Rubric: 3 pages max, single-spaced, 11-12 pt font, PDF. */
+  @page { size: A4; margin: 1.4cm 1.5cm; }
+  body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; line-height: 1.0; color: #000; margin: 0; }
+  h1 { font-size: 14pt; margin: 0 0 2pt; }
+  .sub { margin: 0 0 4pt; }
+  h2 { font-size: 12pt; margin: 6pt 0 1pt; border-bottom: 1px solid #888; }
+  h3 { font-size: 11pt; margin: 4pt 0 0; }
+  ul { margin: 1pt 0 2pt; padding-left: 14pt; }
+  li { margin: 0; }
+  p { margin: 1pt 0; }
+  code { font-family: Consolas, monospace; font-size: 11pt; }
+  table { border-collapse: collapse; margin: 2pt 0 3pt; font-size: 11pt; }
+  th, td { border: 1px solid #999; padding: 0 4pt; text-align: left; }
+  th { background: #e8e8e8; }
+  .num td:not(:first-child) { text-align: right; }
+  .two { display: flex; gap: 10pt; align-items: flex-start; }
+</style>
+</head>
+<body>
+
+<h1>CSEN 503 Real-Time Messaging System</h1>
+<p class="sub">Team: Sherif (server core, networking) · Galal (application-layer protocols) · Marwan (React client, group chat) · Mohamed (database, sync, metrics). Repo: <code>SherifAmro/CSEN503-Messaging-system-project</code></p>
+
+<h2>1. System and network / transport layers (Sherif)</h2>
+<ul>
+  <li><b>Setup:</b> one laptop runs a Node.js server; all phones join the same Wi-Fi or phone hotspot (one 802.11 link, one IPv4 subnet) and open the React web app at <code>http://&lt;laptop-ip&gt;:3000</code>. One port serves the app, the metrics page and the WebSocket.</li>
+  <li><b>Binding to <code>0.0.0.0</code>:</b> the server listens on every interface (<code>127.0.0.1</code> would accept only the laptop itself) and prints its LAN addresses at start. Windows Firewall must allow Node.js on Private networks; university Wi-Fi isolates devices, so we use a hotspot.</li>
+  <li><b>WebSocket over TCP:</b> browsers cannot open raw TCP/UDP sockets. A WebSocket starts as an HTTP <code>Upgrade</code> request, then is a full-duplex channel on the same TCP connection, so the server <b>pushes</b> messages instantly with no polling. TCP gives reliable, ordered bytes within a connection; UDP would force us to rebuild that.</li>
+  <li><b>Online users:</b> a map <code>username → set of sockets</code> (two devices per user allowed), filled at login. The sender of every message is taken from the socket's login, never from the message, so nobody can impersonate another user.</li>
+  <li><b>Disconnects:</b> a clean close or TCP reset fires <code>close</code>, which removes only that socket. A phone that loses Wi-Fi sends nothing, so a <b>heartbeat</b> pings every socket every 5 s and terminates any that missed the previous ping: it leaves the connection count within 5–10 s. Every send goes through <code>safeSend()</code> (skips closed sockets, catches errors), so one bad socket never disturbs others; a malformed frame gets <code>error</code>, never a crash.</li>
+</ul>
+
+<h2>2. Application-layer protocols (Galal)</h2>
+<ul>
+  <li><b>One spec, two encodings</b> (<code>protocol/spec.js</code>): every message has a <code>type</code> and fixed fields. A and B carry exactly the same messages; the server detects the protocol <b>per frame</b> (text = A, binary = B) and answers each phone in its own, so A and B phones chat together.</li>
+  <li><b>Message types</b> (C = client, S = server): <code>register</code>/<code>login</code> C→S {username, password or token, lastSeq}; <code>chat</code> both {seq, msgId, from, to, text, sentAt, synced}; <code>group_msg</code> both {…, groupId instead of to}; <code>group_create</code> C→S {name, members} → <code>group_created</code> S→C {groupId, name, members}; <code>ack</code> S→C {msgId, seq} = saved (✓); <code>receipt</code> C→S {msgId, from} → <code>delivered</code> S→C {msgId, by} (✓✓); <code>sync</code>/<code>sync_done</code>; <code>ping</code>/<code>pong</code> {t}; <code>auth_ok</code> {username, token, groups}, <code>auth_error</code>, <code>presence</code> {users[{username, online}]}, <code>error</code> {reason}.</li>
+  <li><b>Fields:</b> <code>msgId</code> is made by the sender's phone and reused on every retry; <code>seq</code> is given by the server when it saves the message (always increasing); <code>sentAt</code> is the sender's clock; <code>synced</code> marks a resent missed message.</li>
+</ul>
+<h3>Protocol A: JSON text frames</h3>
+<ul>
+  <li>One JSON object per WebSocket <b>text</b> frame, every field named: <code>{"type":"chat","msgId":"7f3a","to":"omar","text":"hi \"x\"",…}</code>. <code>type</code> must exist in the spec or the message is rejected; unknown fields are ignored. Quotes, <code>\</code> and newlines are escaped by <code>JSON.stringify</code> and restored exactly; Arabic and emoji pass as UTF-8.</li>
+</ul>
+<h3>Protocol B: custom length-prefixed binary frames</h3>
+<ul>
+  <li>One WebSocket <b>binary</b> frame: <code>[length 4 B][version 1 B][type code 1 B][fields in spec order]</code>. Fields have no names; position identifies them. Integers are varints of value+1 (0 = null; 7 bits per byte), strings are a varint byte length then raw UTF-8, so <b>nothing is escaped</b>: quotes, <code>|</code>, <code>\</code>, newlines and Arabic are copied byte for byte.</li>
+  <li>The decoder rejects cut frames, a wrong version, unknown types, leftover bytes and invalid UTF-8. The length prefix makes frames self-delimiting (it would also work on raw TCP). A new field may only be appended, with a version bump.</li>
+</ul>
+<table>
+  <tr><th></th><th>A: JSON</th><th>B: binary</th></tr>
+  <tr><td>Fields identified by</td><td>name, in every message</td><td>position (schema in <code>spec.js</code>)</td></tr>
+  <tr><td>Size (100-char chat)</td><td>244 B</td><td>160 B (−34%; −40% to −78% for ack/ping/presence)</td></tr>
+  <tr><td>Special characters</td><td>escaped</td><td>length-prefixed, never escaped</td></tr>
+  <tr><td>Readability, changes</td><td>human-readable; easy to add fields</td><td>needs the decoder; append + version bump</td></tr>
+  <tr><td>Encode + decode CPU</td><td>faster (native JSON)</td><td>slower (our JavaScript)</td></tr>
+</table>
+
+<h2>3. No loss, no duplication, offline sync (Sherif, Galal, Mohamed)</h2>
+<ul>
+  <li><b>No loss:</b> TCP loses in-flight data when a phone drops, so the server <b>saves each message to the database before</b> replying <code>ack</code>; the phone resends anything un-acked every 3 s and after each reconnect, with the <b>same <code>msgId</code></b>.</li>
+  <li><b>No duplication:</b> a repeated <code>msgId</code> is acked again with its original <code>seq</code> but never stored or forwarded twice (<code>UNIQUE(msg_id)</code>); the phone also ignores any <code>msgId</code> it already shows.</li>
+  <li><b>Offline sync:</b> on (re)login the phone sends <code>lastSeq</code>, the newest message it has; the server immediately sends every newer direct and group message (<code>synced: true</code>, oldest first), then <code>sync_done</code>. The phone reconnects by itself (1 s, 2 s, 4 s, then every 5 s), so missed messages appear without a refresh.</li>
+</ul>
+
+<h2>4. Additional feature 1: group chat (Marwan)</h2>
+<ul>
+  <li><b>What it does:</b> create a named group by picking members (creator included); each group has its own chat log, sender names, ✓ when saved and ✓✓ when <b>every</b> member has it (<code>✓ 1/2</code> while waiting).</li>
+  <li><b>How it works:</b> the phone sends <b>one</b> <code>group_msg</code>. The server checks membership (before the ack, so a rejected message never looks sent), saves it once, acks, and <b>fans out one copy per member</b> except the sender, each in that member's protocol. Offline members get it through offline sync, since it is stored with its <code>groupId</code>.</li>
+  <li><b>Main design decision: fan-out on the server, not the phone:</b> one upload whatever the group size, and the server already knows members and who is offline. Groups and members live in SQLite; at login each member gets a <code>group_created</code> per group so the phone knows the member list.</li>
+  <li><b>Known limits:</b> members are fixed at creation (no add, remove or leave); no group deletion; a member name with no account is skipped; the server sends one copy per member, so cost grows with group size.</li>
+</ul>
+
+<h2>5. Additional feature 2: registration and persistent storage (Mohamed)</h2>
+<ul>
+  <li><b>What it does:</b> users register with a username and password, log in on any device and see their full history; messages, accounts and groups survive a server restart.</li>
+  <li><b>How it works:</b> SQLite (Node's built-in <code>node:sqlite</code>) with tables <code>users</code>, <code>sessions</code>, <code>groups</code>, <code>group_members</code>, <code>messages</code>. Passwords are stored only as <b>salted scrypt hashes</b>. A login token allows automatic re-login after a reconnect. Each message is committed to disk (WAL, full sync) before it is acked or forwarded.</li>
+  <li><b>Main design decision: the database is the single source of truth:</b> every message gets a server <code>seq</code>, and a device asks for "everything after <code>seq</code> N", so one query serves both offline sync and full history on a new device.</li>
+  <li><b>Known limits:</b> tokens never expire and there is no remote logout; one SQLite file cannot be shared by several servers; no HTTPS, so passwords cross the LAN in plain text.</li>
+  <li><b>Server metrics</b> (<code>/metrics</code>, pushed every second with Server-Sent Events): active connections, online users, messages and bytes per second in and out, 60-second chart.</li>
+</ul>
+
+<h2>6. Performance evaluation</h2>
+<p>Runs on the demo laptop (Intel i9-13900H, Windows 11, Node 24) unless stated; server and test clients on the same machine (no Wi-Fi, so the numbers show the server's own cost), clients in one process sharing one clock, 100-character text unless stated.</p>
+
+<h3>Metric 1: scalability, latency vs number of clients (Sherif)</h3>
+<ul>
+  <li><b>Method</b> (<code>server/bench/scalability.js</code>): 1, 2, 3, 4 clients <b>at the same time</b>, each sending 200 messages (~10 chars, one per 10 ms) to the next client; full server with the database on. Latency = receive − send time, in ms (A = JSON, B = binary).</li>
+</ul>
+<div class="two">
+<table class="num">
+  <tr><th>Clients</th><th>Msgs</th><th>Lost</th><th>A&nbsp;avg</th><th>A&nbsp;p95</th><th>B&nbsp;avg</th></tr>
+  <tr><td>1</td><td>200</td><td>0</td><td>2.20</td><td>2.49</td><td>1.35</td></tr>
+  <tr><td>2</td><td>400</td><td>0</td><td>2.00</td><td>2.86</td><td>1.89</td></tr>
+  <tr><td>3</td><td>600</td><td>0</td><td>2.01</td><td>3.36</td><td>2.24</td></tr>
+  <tr><td>4</td><td>800</td><td>0</td><td>2.81</td><td>4.92</td><td>2.65</td></tr>
+</table>
+<ul style="margin-top:2pt">
+  <li><b>Result:</b> nothing lost; latency rises only from ~2 to ~2.7 ms at 4 clients (400 msg/s). The cost is the disk write per message, not the networking (database off: flat 0.3–0.4 ms). More clients queue more writes on one disk, so p95 grows faster than the mean. Four phones are far below the limit.</li>
+</ul>
+</div>
+
+<h3>Metric 2: Protocol A vs B (Galal)</h3>
+<ul>
+  <li><b>Method</b> (<code>bench/protocol-bench.mjs</code>): same server, text and clients; only the encoder changes. Size: exact bytes of typical messages. Latency: 200 chats per protocol, one at a time, after 20 warm-up. CPU: mean encode + decode over 50 000 runs. Latency and CPU measured on Galal's laptop (Intel i5-10210U, Windows, Node 26), same localhost setup; sizes are exact on any machine.</li>
+</ul>
+<div class="two">
+<table class="num">
+  <tr><th>Message</th><th>A (bytes)</th><th>B (bytes)</th><th>B saves</th></tr>
+  <tr><td>chat "ok"</td><td>147</td><td>63</td><td>57%</td></tr>
+  <tr><td>chat, 100 chars</td><td>244</td><td>160</td><td>34%</td></tr>
+  <tr><td>chat, Arabic</td><td>223</td><td>139</td><td>38%</td></tr>
+  <tr><td>chat, 1000 chars</td><td>1135</td><td>1052</td><td>7%</td></tr>
+  <tr><td>ack</td><td>68</td><td>41</td><td>40%</td></tr>
+  <tr><td>presence, 4 users</td><td>172</td><td>37</td><td>78%</td></tr>
+</table>
+<table class="num">
+  <tr><th></th><th>A: JSON</th><th>B: binary</th></tr>
+  <tr><td>Mean latency</td><td>0.34 ms</td><td>0.33 ms</td></tr>
+  <tr><td>Median latency</td><td>0.33 ms</td><td>0.29 ms</td></tr>
+  <tr><td>p95 latency</td><td>0.48 ms</td><td>0.57 ms</td></tr>
+  <tr><td>Encode+decode CPU</td><td>2.0 µs</td><td>4.5 µs</td></tr>
+</table>
+</div>
+<ul>
+  <li><b>Result:</b> B is smaller because names, quotes and braces become positions and numbers become varints; the saving is largest for small control messages and shrinks for long texts. Latency is equal within measurement noise: WebSocket and server work dominate. JSON uses less CPU (native in the engine), but both take microseconds. <b>B saves bandwidth; A is easier to debug and extend.</b></li>
+</ul>
+
+<h3>Metric 3: persistence on vs off, compares feature 2 (Mohamed)</h3>
+<ul>
+  <li><b>Method</b> (<code>server/bench/persistence.js</code>): the real server started twice, <code>PERSIST=on</code> (SQLite file, WAL, full sync) vs <code>off</code> (SQLite in RAM); 1 sender + 1 receiver, Protocol A, 200 messages per mode, one at a time, after 20 warm-up. Ack = send → ack; delivery = send → receiver.</li>
+</ul>
+<div class="two">
+<table class="num">
+  <tr><th>Persistence</th><th>Latency</th><th>Mean (ms)</th><th>Median (ms)</th><th>p95 (ms)</th></tr>
+  <tr><td>ON (disk)</td><td>delivery</td><td>3.73</td><td>3.00</td><td>5.76</td></tr>
+  <tr><td>ON (disk)</td><td>ack</td><td>3.69</td><td>2.97</td><td>5.60</td></tr>
+  <tr><td>OFF (RAM)</td><td>delivery</td><td>0.15</td><td>0.12</td><td>0.26</td></tr>
+  <tr><td>OFF (RAM)</td><td>ack</td><td>0.13</td><td>0.10</td><td>0.22</td></tr>
+</table>
+<ul style="margin-top:2pt">
+  <li><b>Result:</b> persistence adds about 3.6 ms per message, because the server waits until the message is on disk before acking and forwarding it. That wait is what guarantees no accepted message is lost on a restart. It is small next to Wi-Fi delay between phones (several ms), so users don't notice it.</li>
+</ul>
+</div>
+
+</body>
+</html>

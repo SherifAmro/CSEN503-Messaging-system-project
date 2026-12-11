@@ -23,9 +23,19 @@ const { handleLogin, handleLogout } = require("./session");
 const { sendError } = require("./send");
 const { serveClient } = require("./static");
 const stats = require("./stats");
+const hooks = require("./hooks");
+const store = require("./database");
+const metrics = require("../metrics/metrics");
+
+// Person 4: save messages in SQLite instead of the RAM-only memory store,
+// so they survive a server restart and reach users who were offline.
+hooks.useStore(store);
 
 const PORT = process.env.PORT || 3000;
-const HEARTBEAT_MS = 10_000; // how often we ping clients to detect dead sockets
+// How often we ping clients to detect dead sockets. A phone that vanished
+// is dropped after 1-2 rounds (5-10 s); the rubric expects the connection
+// count to go down "within about 10 seconds".
+const HEARTBEAT_MS = 5_000;
 
 // One HTTP server for everything: the health check, the React app, and
 // (through the "upgrade" request) the WebSocket. Phones need one address.
@@ -41,7 +51,8 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify(stats.snapshot()));
     return;
   }
-  // TODO (Person 4): serve the metrics page route here, before the client.
+  // Person 4: the live metrics page (/metrics) and its data stream.
+  if (metrics.handleHttp(req, res)) return;
   serveClient(req, res);
 });
 
@@ -119,6 +130,7 @@ wss.on("close", () => clearInterval(heartbeat));
 // Listen on all interfaces (0.0.0.0) so phones on the same Wi-Fi can connect.
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Server listening on port ${PORT}`);
+  console.log(`Database: ${store.persist ? "ON (saved to disk)" : "OFF (in memory only)"}`);
   console.log("Phones on the same Wi-Fi: open this in the browser:");
   for (const addrs of Object.values(os.networkInterfaces())) {
     for (const a of addrs || []) {
