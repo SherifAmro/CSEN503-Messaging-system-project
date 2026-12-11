@@ -30,7 +30,7 @@ export default function ChatWindow({ me, isGroup, title, subtitle, messages, rec
       </header>
 
       <main className="messages">
-        {messages.length === 0 && <p className="empty">No messages yet. Say hi!</p>}
+        {messages.length === 0 && <p className="empty">No messages yet. Write the first one below.</p>}
         {messages.map((m) => (
           <MessageBubble
             key={m.msgId}
